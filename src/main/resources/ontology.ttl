@@ -1,0 +1,12 @@
+# 本文件是客户用语和意图的对照表。业务对象、数据库字段、关系和流程请看 ontology/business.ttl。
+@prefix c: <urn:care:service:> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+c:repair a c:Application; c:kind "维修"; skos:altLabel "报修","维修","坏了","上门","派人","修一下","修一次","无法运行","出问题","停机","故障" .
+c:refund a c:Application; c:excludes c:exchange; c:requires c:Policy; c:kind "退款"; skos:altLabel "退钱","退款","退货" .
+c:exchange a c:Application; c:requires c:Policy; c:kind "换货"; skos:altLabel "换货","换一台" .
+c:complaint a c:Application; c:kind "投诉"; skos:altLabel "投诉","服务太差","没人联系","一直无人响应" .
+c:billing a c:Application; c:requires c:Policy; c:kind "费用复核"; skos:altLabel "费用","收费","报价","账单" .
+c:warranty a c:Inquiry; c:requires c:Policy; c:kind "保修"; skos:altLabel "保修","保内","质保" .
+c:remind a c:Change; c:kind "催办"; skos:altLabel "催办","催一下","尽快反馈" .
+c:status a c:Inquiry; c:kind "进度"; skos:altLabel "查询","查一下","进度","到账","什么时候","如何","怎么","状态" .
+c:cancel a c:Change; c:kind "撤回"; skos:altLabel "撤销","撤回","取消" .

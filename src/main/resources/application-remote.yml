@@ -1,0 +1,4 @@
+# 四项服务的连接配置见 application.yml 的 remote 段。此处仅配置远程环境的运行策略。
+care.seed: false
+care.allow-personal-business-models: false
+management.health.redis.enabled: true

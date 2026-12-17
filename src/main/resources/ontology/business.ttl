@@ -1,0 +1,340 @@
+@prefix c: <urn:care:service:> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+# 这里描述客户、订单和售后申请等对象之间的关系。查询具体记录时仍要检查用户权限。例如，知道订单关联了设备，不代表可以查看该设备。
+# 客户说法见同级目录上方的 ontology.ttl。这里的字段和关联只说明数据来自哪里，不能当成 SQL 执行。
+# column 标明表和列，match 表明共用一张表的记录如何区分，join 表明哪些列值要相等。
+# 交付、验收、派工、审批和退款凭证都可能暂时没有记录，不能把无记录解释成已完成。
+
+# 客户
+c:Customer a c:Domain .
+c:Enterprise a rdfs:Class ; c:domain c:Customer ; rdfs:label "企业客户"@zh ;
+    c:column "customer_account.id", "customer_account.company", "customer_account.region" .
+c:Contact a rdfs:Class ; c:domain c:Customer ; rdfs:label "客户联系人"@zh ;
+    c:column "customer_contact.id", "customer_contact.account_id", "customer_contact.display_name" .
+c:CustomerRole a rdfs:Class ; c:domain c:Customer ; rdfs:label "联系人角色"@zh ;
+    c:column "customer_contact.contact_role" .
+c:Authorization a rdfs:Class ; c:domain c:Customer ; rdfs:label "联系人授权"@zh ;
+    c:column "customer_contact.authorized" .
+
+# 产品
+c:Product a c:Domain .
+c:Equipment a rdfs:Class ; c:domain c:Product ; rdfs:label "设备档案"@zh ;
+    c:column "equipment.id", "equipment.company", "equipment.label", "equipment.site", "equipment.sale_no", "equipment.warranty_until" .
+c:Model a rdfs:Class ; c:domain c:Product ; rdfs:label "设备型号"@zh ;
+    c:column "sales_item.model" .
+c:Serial a rdfs:Class ; c:domain c:Product ; rdfs:label "设备编号"@zh ;
+    c:column "equipment.id" .
+c:Purchase a rdfs:Class ; c:domain c:Product ; rdfs:label "购买关系"@zh ;
+    c:column "sales_order.account_id", "sales_order.purchased", "sales_item.sale_no", "sales_item.device" .
+
+# 订单
+c:Order a c:Domain .
+c:SalesOrder a rdfs:Class ; c:domain c:Order ; rdfs:label "销售订单"@zh ;
+    c:column "sales_order.sale_no", "sales_order.account_id", "sales_order.purchased", "sales_order.contract_no" .
+c:OrderLine a rdfs:Class ; c:domain c:Order ; rdfs:label "订单明细"@zh ;
+    c:column "sales_item.sale_no", "sales_item.line_no", "sales_item.device", "sales_item.model", "sales_item.amount" .
+c:Delivery a rdfs:Class ; c:domain c:Order ; rdfs:label "交付日期"@zh ;
+    c:column "sales_item.delivered" .
+c:Acceptance a rdfs:Class ; c:domain c:Order ; rdfs:label "验收日期"@zh ;
+    c:column "sales_item.accepted" .
+c:Contract a rdfs:Class ; c:domain c:Order ; rdfs:label "合同条款"@zh ;
+    c:column "sales_order.contract_no", "sales_order.terms" .
+
+# 售后
+c:Service a c:Domain .
+c:ServiceCase a rdfs:Class ; c:domain c:Service ; rdfs:label "售后服务单"@zh ;
+    c:column "service_case.id", "service_case.company", "service_case.device", "service_case.submitted_device", "service_case.summary", "service_case.opened", "service_case.source_claim" .
+c:ServiceProfile a rdfs:Class ; c:domain c:Service ; rdfs:label "服务安排"@zh ;
+    c:column "service_profile.case_id", "service_profile.contact_id", "service_profile.channel", "service_profile.impact", "service_profile.site", "service_profile.expected" .
+c:OriginalRequest a rdfs:Class ; c:domain c:Service ; rdfs:label "初次提交的安排"@zh ;
+    c:column "intake_snapshot.case_id", "intake_snapshot.impact", "intake_snapshot.expected", "intake_snapshot.site" .
+c:Application a rdfs:Class ; c:domain c:Service ; rdfs:label "售后申请"@zh ;
+    c:column "claim.id", "claim.case_id", "claim.kind", "claim.state", "claim.assignee", "claim.revision", "claim.due_at", "claim.updated" .
+c:RepairRequest a rdfs:Class ; c:domain c:Service ; rdfs:label "维修申请"@zh ;
+    c:column "claim.id", "claim.kind" ; c:match "claim.kind=维修" .
+c:WorkOrder a rdfs:Class ; c:domain c:Service ; rdfs:label "维修工单"@zh ;
+    c:column "repair_order.id", "repair_order.claim_id", "repair_order.engineer_id", "repair_order.stage", "repair_order.scheduled", "repair_order.created", "repair_order.finished" .
+c:Engineer a rdfs:Class ; c:domain c:Service ; rdfs:label "工程师"@zh ;
+    c:column "field_engineer.id", "field_engineer.display_name", "field_engineer.region", "field_engineer.capability", "field_engineer.capacity", "field_engineer.active" .
+c:RepairResult a rdfs:Class ; c:domain c:Service ; rdfs:label "维修记录"@zh ;
+    c:column "repair_result.work_id", "repair_result.conclusion", "repair_result.parts", "repair_result.hours", "repair_result.fee", "repair_result.quote_confirmed" .
+c:RefundRequest a rdfs:Class ; c:domain c:Service ; rdfs:label "退款申请"@zh ;
+    c:column "claim.id", "claim.kind" ; c:match "claim.kind=退款" .
+c:ExchangeRequest a rdfs:Class ; c:domain c:Service ; rdfs:label "换货申请"@zh ;
+    c:column "claim.id", "claim.kind" ; c:match "claim.kind=换货" .
+c:FeeReview a rdfs:Class ; c:domain c:Service ; rdfs:label "费用复核申请"@zh ;
+    c:column "claim.id", "claim.kind" ; c:match "claim.kind=费用复核" .
+c:ReturnDetails a rdfs:Class ; c:domain c:Service ; rdfs:label "退换货明细"@zh ;
+    c:column "return_request.claim_id", "return_request.requested", "return_request.approved", "return_request.replacement", "return_request.received" .
+c:RefundReview a rdfs:Class ; c:domain c:Service ; rdfs:label "退款审批"@zh ;
+    c:column "refund_decision.claim_id", "refund_decision.stage", "refund_decision.reviewer", "refund_decision.decision", "refund_decision.opinion", "refund_decision.happened" .
+c:RefundTransfer a rdfs:Class ; c:domain c:Service ; rdfs:label "退款执行记录"@zh ;
+    c:column "refund_transfer.claim_id", "refund_transfer.reference_no", "refund_transfer.amount", "refund_transfer.channel", "refund_transfer.operator", "refund_transfer.happened" .
+c:FollowUp a rdfs:Class ; c:domain c:Service ; rdfs:label "服务回访"@zh ;
+    c:column "followup_result.claim_id", "followup_result.revision", "followup_result.rating", "followup_result.classification", "followup_result.feedback", "followup_result.happened" .
+c:Evidence a rdfs:Class ; c:domain c:Service ; rdfs:label "附件与证据"@zh ;
+    c:column "service_attachment.id", "service_attachment.claim_id", "service_attachment.category", "service_attachment.digest", "service_attachment.created", "service_attachment.owner_name" .
+c:Event a rdfs:Class ; c:domain c:Service ; rdfs:label "业务事件"@zh ;
+    c:column "case_event.seq", "case_event.claim_id", "case_event.action", "case_event.actor", "case_event.happened", "case_event.trace" .
+c:ServiceNotice a rdfs:Class ; c:domain c:Service ; rdfs:label "服务通知"@zh ;
+    c:column "service_notice.claim_id", "service_notice.revision", "service_notice.action", "service_notice.happened" .
+c:ResponseClock a rdfs:Class ; c:domain c:Service ; rdfs:label "受理和联系期限"@zh ;
+    c:column "response_clock.claim_id", "response_clock.accept_by", "response_clock.contact_by", "response_clock.pause_at", "response_clock.resume_due", "response_clock.accepted", "response_clock.contacted" .
+c:Checkpoint a rdfs:Class ; c:domain c:Service ; rdfs:label "时限提醒"@zh ;
+    c:column "sla_checkpoint.claim_id", "sla_checkpoint.deadline", "sla_checkpoint.stage", "sla_checkpoint.happened" .
+
+# 投诉
+c:Complaint a c:Domain .
+c:ComplaintCase a rdfs:Class ; c:domain c:Complaint ; rdfs:label "投诉单"@zh ;
+    c:column "claim.id", "claim.kind" ; c:match "claim.kind=投诉" .
+c:ComplaintDetails a rdfs:Class ; c:domain c:Complaint ; rdfs:label "投诉详情"@zh ;
+    c:column "complaint_detail.claim_id", "complaint_detail.category", "complaint_detail.priority", "complaint_detail.level_no", "complaint_detail.promise_at" .
+c:ProductComplaint a rdfs:Class ; c:domain c:Complaint ; rdfs:label "产品质量投诉"@zh ;
+    c:column "complaint_detail.category" ; c:match "complaint_detail.category=产品质量" .
+c:ServiceComplaint a rdfs:Class ; c:domain c:Complaint ; rdfs:label "售后服务投诉"@zh ;
+    c:column "complaint_detail.category" ; c:match "complaint_detail.category=售后服务" .
+c:FeeComplaint a rdfs:Class ; c:domain c:Complaint ; rdfs:label "费用投诉"@zh ;
+    c:column "complaint_detail.category" ; c:match "complaint_detail.category=费用争议" .
+c:Escalation a rdfs:Class ; c:domain c:Complaint ; rdfs:label "投诉升级记录"@zh ;
+    c:column "complaint_action.id", "complaint_action.claim_id", "complaint_action.action", "complaint_action.level_no", "complaint_action.reason", "complaint_action.operator", "complaint_action.happened" ; c:match "complaint_action.action=升级" .
+c:Handling a rdfs:Class ; c:domain c:Complaint ; rdfs:label "投诉处理记录"@zh ;
+    c:column "complaint_action.id", "complaint_action.claim_id", "complaint_action.action", "complaint_action.level_no", "complaint_action.reason", "complaint_action.operator", "complaint_action.happened" .
+
+# 意图
+c:Intent a c:Domain .
+c:Intent a rdfs:Class ; c:domain c:Intent ; rdfs:label "客户诉求"@zh ;
+    c:column "conversation_plan.run_id", "conversation_plan.plan_json" .
+c:Action a rdfs:Class ; c:domain c:Intent ; rdfs:label "期望操作"@zh ;
+    c:column "conversation_plan.plan_json" .
+c:Reference a rdfs:Class ; c:domain c:Intent ; rdfs:label "关联对象"@zh ;
+    c:column "conversation_plan.plan_json" .
+c:Constraint a rdfs:Class ; c:domain c:Intent ; rdfs:label "限制条件"@zh ;
+    c:column "conversation_plan.plan_json" .
+c:Reason a rdfs:Class ; c:domain c:Intent ; rdfs:label "诉求原因"@zh ;
+    c:column "conversation_plan.plan_json" .
+c:RequiredFact a rdfs:Class ; c:domain c:Intent ; rdfs:label "需要核实的资料"@zh ;
+    c:column "conversation_plan.plan_json" .
+
+# 状态
+c:State a c:Domain .
+c:ClaimState a rdfs:Class ; c:domain c:State ; rdfs:label "申请状态"@zh ;
+    c:column "claim.state" .
+c:Pending a rdfs:Class ; c:domain c:State ; rdfs:label "待受理"@zh ;
+    c:column "claim.state" ; c:match "claim.state=待受理" .
+c:Processing a rdfs:Class ; c:domain c:State ; rdfs:label "处理中"@zh ;
+    c:column "claim.state" ; c:match "claim.state=处理中" .
+c:Reviewing a rdfs:Class ; c:domain c:State ; rdfs:label "审批中"@zh ;
+    c:column "claim.state" .
+c:AwaitingPayment a rdfs:Class ; c:domain c:State ; rdfs:label "待付款核对"@zh ;
+    c:column "claim.state" ; c:match "claim.state=待付款核对" .
+c:AwaitingConfirmation a rdfs:Class ; c:domain c:State ; rdfs:label "待确认"@zh ;
+    c:column "claim.state" ; c:match "claim.state=待确认" .
+c:Completed a rdfs:Class ; c:domain c:State ; rdfs:label "已完成"@zh ;
+    c:column "claim.state" ; c:match "claim.state=已完成" .
+c:Cancelled a rdfs:Class ; c:domain c:State ; rdfs:label "已撤回"@zh ;
+    c:column "claim.state" ; c:match "claim.state=已撤回" .
+c:Rejected a rdfs:Class ; c:domain c:State ; rdfs:label "已拒绝"@zh ;
+    c:column "claim.state" ; c:match "claim.state=已拒绝" .
+
+# 规则
+c:Rule a c:Domain .
+c:Warranty a rdfs:Class ; c:domain c:Rule ; rdfs:label "保修期限"@zh ;
+    c:column "equipment.warranty_until" .
+c:RefundCondition a rdfs:Class ; c:domain c:Rule ; rdfs:label "退款审核依据"@zh ;
+    c:column "sales_order.terms", "sales_item.amount", "sales_item.accepted", "return_request.requested", "return_request.approved" .
+c:ServicePromise a rdfs:Class ; c:domain c:Rule ; rdfs:label "合同约定时限"@zh ;
+    c:column "sales_order.sla_hours" .
+c:ResponsePolicy a rdfs:Class ; c:domain c:Rule ; rdfs:label "服务时限规则"@zh ;
+    c:column "response_policy.revision", "response_policy.accept_hours", "response_policy.contact_hours", "response_policy.default_hours", "response_policy.visit_hours", "response_policy.working_days", "response_policy.holidays" .
+c:EscalationCondition a rdfs:Class ; c:domain c:Rule ; rdfs:label "升级判断依据"@zh ;
+    c:column "claim.due_at", "complaint_detail.level_no", "complaint_detail.promise_at" .
+
+# 能力
+c:Capability a c:Domain .
+c:Agent a rdfs:Class ; c:domain c:Capability ; rdfs:label "助手"@zh ;
+    c:column "agent_release.code" .
+c:AgentRelease a rdfs:Class ; c:domain c:Capability ; rdfs:label "助手发布版本"@zh ;
+    c:column "agent_release.id", "agent_release.code", "agent_release.revision", "agent_release.title" .
+c:Skill a rdfs:Class ; c:domain c:Capability ; rdfs:label "助手技能"@zh ;
+    c:column "agent_release.skill" .
+c:Prompt a rdfs:Class ; c:domain c:Capability ; rdfs:label "提示词"@zh ;
+    c:column "agent_release.prompt" .
+c:Tool a rdfs:Class ; c:domain c:Capability ; rdfs:label "只读工具"@zh .
+c:Workflow a rdfs:Class ; c:domain c:Capability ; rdfs:label "业务流程"@zh .
+c:WorkflowJob a rdfs:Class ; c:domain c:Capability ; rdfs:label "后台任务"@zh ;
+    c:column "job.id", "job.claim_id", "job.task", "job.status", "job.attempts", "job.external_id" .
+c:Conversation a rdfs:Class ; c:domain c:Capability ; rdfs:label "对话轮次"@zh ;
+    c:column "conversation_turn.id", "conversation_turn.agent", "conversation_turn.release_id", "conversation_turn.device", "conversation_turn.status" .
+
+# 子类沿用父类的关系。例如，维修和退款申请都能关联附件。
+c:RepairRequest rdfs:subClassOf c:Application .
+c:RefundRequest rdfs:subClassOf c:Application .
+c:ExchangeRequest rdfs:subClassOf c:Application .
+c:ComplaintCase rdfs:subClassOf c:Application .
+c:ProductComplaint rdfs:subClassOf c:ComplaintCase .
+c:ServiceComplaint rdfs:subClassOf c:ComplaintCase .
+c:FeeComplaint rdfs:subClassOf c:ComplaintCase .
+c:FeeReview rdfs:subClassOf c:Application .
+c:Pending rdfs:subClassOf c:ClaimState .
+c:Processing rdfs:subClassOf c:ClaimState .
+c:Reviewing rdfs:subClassOf c:ClaimState .
+c:AwaitingPayment rdfs:subClassOf c:ClaimState .
+c:AwaitingConfirmation rdfs:subClassOf c:ClaimState .
+c:Completed rdfs:subClassOf c:ClaimState .
+c:Cancelled rdfs:subClassOf c:ClaimState .
+c:Rejected rdfs:subClassOf c:ClaimState .
+
+# 业务关系。服务单按已核实设备关联订单。申请各自有状态、证据、回访和事件。
+c:hasContact a rdf:Property ; rdfs:label "企业联系人"@zh ; rdfs:domain c:Enterprise ; rdfs:range c:Contact ;
+    c:join "customer_account.id=customer_contact.account_id" .
+c:holds a rdf:Property ; rdfs:label "联系人授权"@zh ; rdfs:domain c:Contact ; rdfs:range c:Authorization .
+c:permits a rdf:Property ; rdfs:label "联系人角色"@zh ; rdfs:domain c:Authorization ; rdfs:range c:CustomerRole .
+c:placed a rdf:Property ; rdfs:label "企业购买订单"@zh ; rdfs:domain c:Enterprise ; rdfs:range c:SalesOrder ;
+    c:join "customer_account.id=sales_order.account_id" .
+c:includes a rdf:Property ; rdfs:label "订单明细"@zh ; rdfs:domain c:SalesOrder ; rdfs:range c:OrderLine ;
+    c:join "sales_order.sale_no=sales_item.sale_no" .
+c:governedBy a rdf:Property ; rdfs:label "适用合同"@zh ; rdfs:domain c:SalesOrder ; rdfs:range c:Contract .
+c:identifies a rdf:Property ; rdfs:label "明细对应设备"@zh ; rdfs:domain c:OrderLine ; rdfs:range c:Equipment ;
+    c:join "sales_item.device=equipment.id" .
+c:fulfilledBy a rdf:Property ; rdfs:label "商品交付"@zh ; rdfs:domain c:OrderLine ; rdfs:range c:Delivery .
+c:signedBy a rdf:Property ; rdfs:label "商品验收"@zh ; rdfs:domain c:Delivery ; rdfs:range c:Acceptance .
+c:hasModel a rdf:Property ; rdfs:label "设备型号"@zh ; rdfs:domain c:Equipment ; rdfs:range c:Model ;
+    c:join "equipment.id=sales_item.device" .
+c:serial a rdf:Property ; rdfs:label "设备编号"@zh ; rdfs:domain c:Equipment ; rdfs:range c:Serial .
+c:made a rdf:Property ; rdfs:label "企业购买记录"@zh ; rdfs:domain c:Enterprise ; rdfs:range c:Purchase ;
+    c:join "customer_account.id=sales_order.account_id", "sales_order.sale_no=sales_item.sale_no" .
+c:item a rdf:Property ; rdfs:label "购买的设备"@zh ; rdfs:domain c:Purchase ; rdfs:range c:Equipment ;
+    c:join "sales_item.device=equipment.id" .
+c:submitted a rdf:Property ; rdfs:label "企业提交服务单"@zh ; rdfs:domain c:Enterprise ; rdfs:range c:ServiceCase ;
+    c:join "customer_account.company=service_case.company" .
+c:relatesTo a rdf:Property ; rdfs:label "服务单对应的订单"@zh ; rdfs:domain c:ServiceCase ; rdfs:range c:SalesOrder ;
+    c:join "service_case.device=sales_item.device", "sales_item.sale_no=sales_order.sale_no", "sales_order.account_id=customer_account.id", "customer_account.company=service_case.company" .
+c:concerns a rdf:Property ; rdfs:label "核实后的设备"@zh ; rdfs:domain c:ServiceCase ; rdfs:range c:Equipment ;
+    c:join "service_case.device=equipment.id", "service_case.company=equipment.company" .
+c:contains a rdf:Property ; rdfs:label "服务单包含申请"@zh ; rdfs:domain c:ServiceCase ; rdfs:range c:Application ;
+    c:join "service_case.id=claim.case_id" .
+c:hasEvidence a rdf:Property ; rdfs:label "申请附件"@zh ; rdfs:domain c:Application ; rdfs:range c:Evidence ;
+    c:join "claim.id=service_attachment.claim_id" .
+c:hasEvent a rdf:Property ; rdfs:label "申请事件时间线"@zh ; rdfs:domain c:Application ; rdfs:range c:Event ;
+    c:join "claim.id=case_event.claim_id" .
+c:followedBy a rdf:Property ; rdfs:label "申请回访"@zh ; rdfs:domain c:Application ; rdfs:range c:FollowUp ;
+    c:join "claim.id=followup_result.claim_id" .
+c:dispatchedAs a rdf:Property ; rdfs:label "维修申请派工"@zh ; rdfs:domain c:RepairRequest ; rdfs:range c:WorkOrder ;
+    c:join "claim.id=repair_order.claim_id" .
+c:assignedTo a rdf:Property ; rdfs:label "工单指派工程师"@zh ; rdfs:domain c:WorkOrder ; rdfs:range c:Engineer ;
+    c:join "repair_order.engineer_id=field_engineer.id" .
+c:records a rdf:Property ; rdfs:label "工单维修结果"@zh ; rdfs:domain c:WorkOrder ; rdfs:range c:RepairResult ;
+    c:join "repair_order.id=repair_result.work_id" .
+c:reviewedBy a rdf:Property ; rdfs:label "退款审批记录"@zh ; rdfs:domain c:RefundRequest ; rdfs:range c:RefundReview ;
+    c:join "claim.id=refund_decision.claim_id" .
+c:settlesWith a rdf:Property ; rdfs:label "同一退款申请的执行记录"@zh ; rdfs:domain c:RefundReview ; rdfs:range c:RefundTransfer ;
+    c:join "refund_decision.claim_id=refund_transfer.claim_id" .
+c:handledBy a rdf:Property ; rdfs:label "投诉处理经过"@zh ; rdfs:domain c:ComplaintCase ; rdfs:range c:Handling ;
+    c:join "claim.id=complaint_action.claim_id" .
+c:escalatesTo a rdf:Property ; rdfs:label "投诉升级经过"@zh ; rdfs:domain c:ComplaintCase ; rdfs:range c:Escalation ;
+    c:join "claim.id=complaint_action.claim_id" .
+c:uses a rdf:Property ; rdfs:label "用户期望的操作"@zh ; rdfs:domain c:Intent ; rdfs:range c:Action .
+c:refersTo a rdf:Property ; rdfs:label "诉求涉及的对象"@zh ; rdfs:domain c:Intent ; rdfs:range c:Reference .
+c:constrainedBy a rdf:Property ; rdfs:label "必须遵守的限制"@zh ; rdfs:domain c:Intent ; rdfs:range c:Constraint .
+c:because a rdf:Property ; rdfs:label "提出诉求的原因"@zh ; rdfs:domain c:Intent ; rdfs:range c:Reason .
+c:needs a rdf:Property ; rdfs:label "办理前需核实的资料"@zh ; rdfs:domain c:Intent ; rdfs:range c:RequiredFact .
+c:loads a rdf:Property ; rdfs:label "助手使用技能"@zh ; rdfs:domain c:Agent ; rdfs:range c:Skill .
+c:calls a rdf:Property ; rdfs:label "技能调用工具"@zh ; rdfs:domain c:Skill ; rdfs:range c:Tool .
+c:triggers a rdf:Property ; rdfs:label "诉求对应的候选流程"@zh ; rdfs:domain c:Intent ; rdfs:range c:Workflow .
+c:defines a rdf:Property ; rdfs:label "合同相关设备的保修期限"@zh ; rdfs:domain c:Contract ; rdfs:range c:Warranty ;
+    c:join "sales_order.sale_no=sales_item.sale_no", "sales_item.device=equipment.id" .
+c:promises a rdf:Property ; rdfs:label "合同服务时限"@zh ; rdfs:domain c:Contract ; rdfs:range c:ServicePromise .
+c:checks a rdf:Property ; rdfs:label "退款审核条件"@zh ; rdfs:domain c:RefundRequest ; rdfs:range c:RefundCondition .
+c:checksEscalation a rdf:Property ; rdfs:label "是否达到升级条件"@zh ; rdfs:domain c:ComplaintCase ; rdfs:range c:EscalationCondition .
+c:hasProfile a rdf:Property ; rdfs:label "服务联系和预约信息"@zh ; rdfs:domain c:ServiceCase ; rdfs:range c:ServiceProfile ;
+    c:join "service_case.id=service_profile.case_id" .
+c:hasOriginal a rdf:Property ; rdfs:label "初次提交的安排"@zh ; rdfs:domain c:ServiceCase ; rdfs:range c:OriginalRequest ;
+    c:join "service_case.id=intake_snapshot.case_id" .
+c:caseContact a rdf:Property ; rdfs:label "本单联系人"@zh ; rdfs:domain c:ServiceCase ; rdfs:range c:Contact ;
+    c:join "service_case.id=service_profile.case_id", "service_profile.contact_id=customer_contact.id", "customer_contact.account_id=customer_account.id", "customer_account.company=service_case.company" .
+c:originatesFrom a rdf:Property ; rdfs:label "关联的原申请"@zh ; rdfs:domain c:ServiceCase ; rdfs:range c:Application ;
+    c:join "service_case.source_claim=claim.id" .
+c:hasState a rdf:Property ; rdfs:label "申请当前状态"@zh ; rdfs:domain c:Application ; rdfs:range c:ClaimState .
+c:complaintDetails a rdf:Property ; rdfs:label "投诉分类与承诺期限"@zh ; rdfs:domain c:ComplaintCase ; rdfs:range c:ComplaintDetails ;
+    c:join "claim.id=complaint_detail.claim_id" .
+c:hasRefundDetails a rdf:Property ; rdfs:label "申请与批准金额"@zh ; rdfs:domain c:RefundRequest ; rdfs:range c:ReturnDetails ;
+    c:join "claim.id=return_request.claim_id" .
+c:hasExchangeDetails a rdf:Property ; rdfs:label "换货与收货信息"@zh ; rdfs:domain c:ExchangeRequest ; rdfs:range c:ReturnDetails ;
+    c:join "claim.id=return_request.claim_id" .
+c:paidBy a rdf:Property ; rdfs:label "退款执行凭证"@zh ; rdfs:domain c:RefundRequest ; rdfs:range c:RefundTransfer ;
+    c:join "claim.id=refund_transfer.claim_id" .
+c:notifies a rdf:Property ; rdfs:label "服务通知"@zh ; rdfs:domain c:Application ; rdfs:range c:ServiceNotice ;
+    c:join "claim.id=service_notice.claim_id" .
+c:hasClock a rdf:Property ; rdfs:label "受理和联系期限"@zh ; rdfs:domain c:Application ; rdfs:range c:ResponseClock ;
+    c:join "claim.id=response_clock.claim_id" .
+c:hasCheckpoint a rdf:Property ; rdfs:label "时限提醒"@zh ; rdfs:domain c:Application ; rdfs:range c:Checkpoint ;
+    c:join "claim.id=sla_checkpoint.claim_id" .
+c:usesPolicy a rdf:Property ; rdfs:label "计时依据"@zh ; rdfs:domain c:ResponseClock ; rdfs:range c:ResponsePolicy .
+c:hasJob a rdf:Property ; rdfs:label "申请后台任务"@zh ; rdfs:domain c:Application ; rdfs:range c:WorkflowJob ;
+    c:join "claim.id=job.claim_id" .
+c:releasedAs a rdf:Property ; rdfs:label "助手版本"@zh ; rdfs:domain c:Agent ; rdfs:range c:AgentRelease .
+c:hasPrompt a rdf:Property ; rdfs:label "版本的提示词"@zh ; rdfs:domain c:AgentRelease ; rdfs:range c:Prompt .
+c:hasSkill a rdf:Property ; rdfs:label "版本的技能"@zh ; rdfs:domain c:AgentRelease ; rdfs:range c:Skill .
+c:runsVersion a rdf:Property ; rdfs:label "对话所用版本"@zh ; rdfs:domain c:Conversation ; rdfs:range c:AgentRelease ;
+    c:join "conversation_turn.release_id=agent_release.id" .
+c:hasPlan a rdf:Property ; rdfs:label "对话的诉求与计划"@zh ; rdfs:domain c:Conversation ; rdfs:range c:Intent ;
+    c:join "conversation_turn.id=conversation_plan.run_id" .
+
+# 资料名称对应要核对的业务对象。一个问题可能需要多类资料。
+c:OWNERSHIP a c:RequiredFact ; rdfs:label "企业和设备归属"@zh ; c:source c:Enterprise, c:Equipment .
+c:SALES_ORDER a c:RequiredFact ; rdfs:label "销售订单及明细"@zh ; c:source c:SalesOrder, c:OrderLine .
+c:WARRANTY a c:RequiredFact ; rdfs:label "设备保修期限"@zh ; c:source c:Warranty .
+c:REPAIR_HISTORY a c:RequiredFact ; rdfs:label "维修经过"@zh ; c:source c:RepairRequest, c:WorkOrder, c:RepairResult .
+c:ACCEPTANCE a c:RequiredFact ; rdfs:label "验收情况"@zh ; c:source c:Acceptance .
+c:CONTRACT a c:RequiredFact ; rdfs:label "合同约定"@zh ; c:source c:Contract .
+c:COMPLAINT_HISTORY a c:RequiredFact ; rdfs:label "以往投诉"@zh ; c:source c:ComplaintCase, c:Handling, c:Escalation .
+c:REFUND_HISTORY a c:RequiredFact ; rdfs:label "退款及到账情况"@zh ; c:source c:RefundRequest, c:RefundReview, c:RefundTransfer .
+c:SERVICE_PROMISE a c:RequiredFact ; rdfs:label "服务承诺及实际期限"@zh ; c:source c:ServicePromise, c:ResponseClock, c:Application .
+c:QUOTE a c:RequiredFact ; rdfs:label "维修费用和报价确认"@zh ; c:source c:RepairResult, c:Evidence .
+c:SERVICE_HISTORY a c:RequiredFact ; rdfs:label "售后进度"@zh ; c:source c:ServiceCase, c:Application, c:Event .
+c:AUTHORIZATION a c:RequiredFact ; rdfs:label "联系人授权"@zh ; c:source c:Contact, c:Authorization .
+c:DISPATCH a c:RequiredFact ; rdfs:label "派工情况"@zh ; c:source c:WorkOrder, c:Engineer .
+
+# 这些操作可以作为建议。真正办理时还要检查当前用户、申请版本和办理进度。
+c:Pending c:label "待受理" ; c:allows "REMIND","CANCEL","AMEND","ESCALATE","SUPPLEMENT" .
+c:Processing c:label "处理中" ; c:allows "REMIND","CANCEL","AMEND","ESCALATE","SUPPLEMENT" .
+c:Reviewing c:label "待审批","外部审批中" ; c:allows "REMIND","SUPPLEMENT" .
+c:AwaitingPayment c:label "待付款核对" ; c:allows "REMIND","SUPPLEMENT" .
+c:AwaitingConfirmation c:label "待确认" ; c:allows "REOPEN","SUPPLEMENT" .
+c:Completed c:label "已完成" ; c:allows "REOPEN" .
+c:Cancelled c:label "已撤回" .
+c:Rejected c:label "已拒绝" .
+
+# 助手、技能和工具
+c:care a c:Agent ; c:loads c:intake .
+c:intake a c:Skill ; c:calls c:service_snapshot .
+c:service_snapshot a c:Tool .
+c:insights a c:Agent ; c:loads c:portfolio .
+c:portfolio a c:Skill ; c:calls c:portfolio_counts .
+c:portfolio_counts a c:Tool .
+
+# 一种诉求对应的对象、资料、技能和流程。费用复核可以单独申请，费用投诉属于投诉单。
+c:repair a c:Intent ; c:route "维修" ; c:target c:RepairRequest ; c:needs c:OWNERSHIP,c:SALES_ORDER,c:WARRANTY,c:REPAIR_HISTORY ; c:via c:intake ; c:triggers c:WF02 .
+c:refund a c:Intent ; c:route "退款" ; c:target c:RefundRequest ; c:needs c:OWNERSHIP,c:SALES_ORDER,c:ACCEPTANCE,c:CONTRACT,c:REPAIR_HISTORY,c:COMPLAINT_HISTORY,c:REFUND_HISTORY ; c:via c:intake ; c:triggers c:WF06 .
+c:complaint a c:Intent ; c:route "投诉" ; c:target c:ComplaintCase ; c:needs c:OWNERSHIP,c:COMPLAINT_HISTORY,c:SERVICE_PROMISE ; c:via c:intake ; c:triggers c:WF03 .
+c:billing a c:Intent ; c:route "费用复核" ; c:target c:FeeReview ; c:needs c:CONTRACT,c:QUOTE,c:REPAIR_HISTORY,c:WARRANTY ; c:via c:intake ; c:triggers c:WF06 .
+c:exchange a c:Intent ; c:route "换货" ; c:target c:ExchangeRequest ; c:needs c:SALES_ORDER,c:ACCEPTANCE,c:REFUND_HISTORY ; c:via c:intake ; c:triggers c:WF01 .
+c:warranty a c:Intent ; c:route "保修" ; c:target c:Warranty ; c:needs c:SALES_ORDER,c:CONTRACT,c:WARRANTY ; c:via c:intake ; c:triggers c:WF01 .
+c:status a c:Intent ; c:route "进度" ; c:target c:ServiceCase ; c:needs c:SERVICE_HISTORY ; c:via c:intake ; c:triggers c:WF07 .
+c:remind a c:Intent ; c:route "催办" ; c:target c:ServiceCase ; c:needs c:SERVICE_PROMISE ; c:via c:intake ; c:triggers c:WF04 .
+c:cancel a c:Intent ; c:route "撤回" ; c:target c:Application ; c:needs c:SERVICE_HISTORY ; c:via c:intake ; c:triggers c:WF07 .
+c:modify a c:Intent ; c:route "变更" ; c:target c:Contact ; c:needs c:AUTHORIZATION,c:DISPATCH ; c:via c:intake ; c:triggers c:WF07 .
+c:add a c:Intent ; c:route "补充" ; c:target c:Evidence ; c:needs c:SERVICE_HISTORY ; c:via c:intake ; c:triggers c:WF07 .
+c:escalate a c:Intent ; c:route "升级" ; c:target c:Escalation ; c:needs c:COMPLAINT_HISTORY,c:SERVICE_PROMISE ; c:via c:intake ; c:triggers c:WF03 .
+c:feedback a c:Intent ; c:route "回访" ; c:target c:FollowUp ; c:needs c:REPAIR_HISTORY ; c:via c:intake ; c:triggers c:WF08 .
+c:WF01 a c:Workflow .
+c:WF02 a c:Workflow .
+c:WF03 a c:Workflow .
+c:WF04 a c:Workflow .
+c:WF05 a c:Workflow .
+c:WF06 a c:Workflow .
+c:WF07 a c:Workflow .
+c:WF08 a c:Workflow .
+c:WF09 a c:Workflow .
+c:WF10 a c:Workflow .

@@ -1,0 +1,4 @@
+interface:
+  display_name: "故障定位"
+  short_description: "定位对话误判、状态异常、费用不符或外部流程超时的根因。用于本项目。"
+  default_prompt: "使用 $systematic-debugging 对当前售后需求执行故障定位。"

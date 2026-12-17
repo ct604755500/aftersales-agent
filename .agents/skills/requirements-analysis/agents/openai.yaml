@@ -1,0 +1,4 @@
+interface:
+  display_name: "需求分析"
+  short_description: "将历史方案、后续取舍和业务原话变成可验证的验收矩阵。用于本项目。"
+  default_prompt: "使用 $requirements-analysis 对当前售后需求执行需求分析。"

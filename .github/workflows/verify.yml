@@ -1,0 +1,57 @@
+name: aftersales-checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: care_ci
+          POSTGRES_DB: care_ci
+          POSTGRES_PASSWORD: ci-only-local
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U care_ci -d care_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Check tracked paths and build
+        shell: pwsh
+        run: |
+          if (git ls-files | Select-String '^(data/|config/.*local|\.env$)|\.(clixml|key|pem|mv\.db)$') { throw 'Remove private files before merging' }
+          ./tools/verify.ps1
+      - name: Check migrations on disposable PostgreSQL
+        env:
+          PGPASSWORD: ci-only-local
+        run: |
+          for file in $(ls src/main/resources/db/migration/*.sql | sort -V); do
+            psql -X -h 127.0.0.1 -U care_ci -d care_ci -v ON_ERROR_STOP=1 -1 -f "$file"
+          done
+      - name: Browser business regression
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" playwright@1.56.1
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
+          export CARE_URL=http://127.0.0.1:18196
+          java -jar target/aftersales-agent-0.1.0-SNAPSHOT.jar --spring.profiles.active=local --server.address=127.0.0.1 --server.port=18196 --care.workflow.url= '--spring.datasource.url=jdbc:h2:mem:ci;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1' > target/browser-ci.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..60}; do
+            kill -0 "$server"
+            if curl --silent --fail "$CARE_URL/actuator/health" | grep -q UP; then break; fi
+            sleep 1
+          done
+          kill -0 "$server"
+          node tools/browser.cjs

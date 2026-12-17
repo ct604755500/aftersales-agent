@@ -1,0 +1,114 @@
+server:
+  address: 127.0.0.1
+  port: 8096
+  shutdown: graceful
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        same-site: strict
+        http-only: true
+  error:
+    include-message: never
+spring:
+  application:
+    name: aftersales-agent
+  profiles:
+    default: local
+  threads.virtual.enabled: true
+  jackson.deserialization.fail-on-unknown-properties: true
+  flyway:
+    schemas: care
+    default-schema: care
+    clean-disabled: true
+  datasource:
+    hikari:
+      initialization-fail-timeout: 5000
+      connection-init-sql: CREATE SCHEMA IF NOT EXISTS care; SET SCHEMA care
+  servlet.multipart.max-file-size: 10MB
+  servlet.multipart.max-request-size: 11MB
+  mvc.async.request-timeout: 150s
+management:
+  health.redis.enabled: false
+  endpoints.web.exposure.include: health
+care:
+  job-delay: 30000
+  billing:
+    departments:
+      service: 售后服务
+      technical: 技术
+      commercial: 商务
+      finance: 财务
+      admin: 运营
+    # 用 CARE_BILLING_SYSTEM_INPUT 和 CARE_BILLING_SYSTEM_OUTPUT 分别设置系统模型的输入和输出价格，单位为元/百万 Token。
+  allowed-hosts: dashscope.aliyuncs.com,api.openai.com,api.deepseek.com
+  sla-hours: 24
+  followup-hours: 48
+  master-key: ${CARE_MASTER_KEY:}
+  workflow:
+    url: ${CARE_WORKFLOW_URL:}
+    token: ${CARE_WORKFLOW_TOKEN:}
+
+---
+# 仅在 remote 环境使用以下服务。默认 local 读取 application-local.yml，不连接远程数据库。
+# 外部文件可覆盖下列同名配置。密码、API Key 和知识库编号通过私有文件或环境变量提供。
+spring:
+  config:
+    activate:
+      on-profile: remote
+    import: "optional:${CARE_PRIVATE_CONFIG:file:./config/legacy-local.yml}"
+  # PostgreSQL 复用原数据库，售后应用只使用 care schema。
+  datasource:
+    url: "${SPRING_DATASOURCE_URL:jdbc:postgresql://192.168.56.10:5432/complaint_assistant}"
+    username: "${SPRING_DATASOURCE_USERNAME:}"
+    password: "${SPRING_DATASOURCE_PASSWORD:}"
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      connection-init-sql: SET search_path TO care
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 3000
+      validation-timeout: 2000
+  data:
+    # Redis 保存 AgentScope 共享工作区。旧环境使用本机转发的 16379 端口。
+    redis:
+      client-type: lettuce
+      host: "${SPRING_DATA_REDIS_HOST:127.0.0.1}"
+      port: ${SPRING_DATA_REDIS_PORT:16379}
+      password: "${SPRING_DATA_REDIS_PASSWORD:${REDIS_PASSWORD:}}"
+      database: ${SPRING_DATA_REDIS_DATABASE:0}
+      timeout: 2s
+      connect-timeout: 2s
+
+app:
+  memory:
+    # 工作区与 OpenViking 长期记忆分别存储。应用会在 Redis 前缀后追加 care:workspace:v1:。
+    key-prefix: "${CARE_MEMORY_KEY_PREFIX:complaint-assistant:conversation:}"
+    workspace: "${CARE_MEMORY_WORKSPACE:${java.io.tmpdir}/complaint-assistant-workspace}"
+
+  # OpenViking 保存和检索长期记忆。沿用原开关，接通服务后设置 OPENVIKING_ENABLED=true。
+  openviking:
+    enabled: ${OPENVIKING_ENABLED:false}
+    base-url: "${OPENVIKING_BASE_URL:http://127.0.0.1:1933}"
+    api-key: "${OPENVIKING_API_KEY:}"
+    namespace: "${OPENVIKING_NAMESPACE:complaint-assistant}"
+    timeout: "${OPENVIKING_TIMEOUT:5s}"
+
+  # WeKnora 检索售后政策。这里填写包含 /api/v1 的根地址，客户端会追加 /knowledge-search。
+  policy-knowledge:
+    enabled: ${WEKNORA_ENABLED:true}
+    base-url: "${WEKNORA_BASE_URL:http://127.0.0.1:18080/api/v1}"
+    api-key: "${WEKNORA_API_KEY:}"
+    knowledge-base-id: "${WEKNORA_KNOWLEDGE_BASE_ID:}"
+    top-k: ${WEKNORA_TOP_K:3}
+    min-score: ${WEKNORA_MIN_SCORE:0.6}
+    timeout: "${WEKNORA_TIMEOUT:5s}"
+
+  # 使用系统模型时由部署环境提供凭据，与用户个人密钥分开。
+  agent:
+    model-name: "${APP_AGENT_MODEL_NAME:qwen3.8-max}"
+    api-key: "${APP_AGENT_API_KEY:}"
+    base-url: "${APP_AGENT_BASE_URL:}"
+    timeout: 30s
+    max-tokens: 1500
+    temperature: 0.1
