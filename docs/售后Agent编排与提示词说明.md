@@ -1,6 +1,6 @@
 # 售后 Agent 编排与提示词说明
 
-适用版本为内置售后助手和运营助手 v2。项目使用 Spring Boot 单体与 AgentScope Java 2.0.4。本文按一次对话实际执行的顺序说明代码、提示词和业务流程的分工。
+适用版本为内置售后助手和运营助手 v3。项目使用 Spring Boot 单体与 AgentScope Java 2.0.4。本文按一次对话实际执行的顺序说明代码、提示词和业务流程的分工。
 
 ## 一、谁在回答客户
 
@@ -43,13 +43,13 @@ flowchart TD
     UI -->|用户另外确认办理| W[业务服务重新检查权限和状态]
 ```
 
-1. **接收问题。** [ConversationController](../src/main/java/com/lanhao/care/api/conversation/ConversationController.java) 提供 POST /api/chat 和 /api/chat/stream。流式接口推送阶段进度，最后返回完整结果。阶段提示不代表模型已经输出首个字。
-2. **选择版本。** [ConversationService](../src/main/java/com/lanhao/care/application/conversation/ConversationService.java) 通过 [AgentCatalog](../src/main/java/com/lanhao/care/application/catalog/AgentCatalog.java) 加载指定发布版本。服务端检查身份、草稿访问、固定模型策略、个人模型使用限制和同一会话的版本一致性。
-3. **确定客户在说什么。** [ContextAssembler](../src/main/java/com/lanhao/care/application/conversation/ContextAssembler.java) 读取用户有权查看的设备。[TaskPlanner](../src/main/java/com/lanhao/care/application/conversation/TaskPlanner.java) 结合 [客户用语](../src/main/resources/ontology.ttl)、[业务本体](../src/main/resources/ontology/business.ttl)、分句规则和现有申请，生成业务对象、建议动作、所需资料和任务状态。界面上的任务卡来自这一步。
-4. **准备证据。** 售后分支由 Java 预取快照和任务清单，运营分支由 [PortfolioService](../src/main/java/com/lanhao/care/application/quality/PortfolioService.java) 准备统计数据。模型只能通过本轮工具读取已经准备好的业务快照，重复调用不会重新查询数据库。
-5. **组装模型请求。** [ModelResolver](../src/main/java/com/lanhao/care/agent/harness/ModelResolver.java) 选择模型与凭据。[AgentEngine](../src/main/java/com/lanhao/care/agent/harness/AgentEngine.java) 创建工作区和 HarnessAgent，把系统指令、技能仓库、允许的工具和子助手注册到本轮实例。客户原话、历史与检索资料放在用户消息中，售后分支还附带任务计划。
-6. **执行与记录。** [MeteredModel](../src/main/java/com/lanhao/care/agent/hook/MeteredModel.java) 记录模型请求、用量和费用。主助手最多迭代六轮，外层最多等待 110 秒。异常时记录失败信息，释放并发名额。一次问答可以对应多次模型调用。
-7. **用户确认后办理。** 模型回答不会触发付款、派工或审批。用户另行提交表单，由 [CaseService](../src/main/java/com/lanhao/care/application/aftersales/CaseService.java) 创建申请，或由 [ClaimService](../src/main/java/com/lanhao/care/application/complaint/ClaimService.java) 核对当前版本并办理。到期提醒、回访、外部审批轮询由 [WorkflowWorker](../src/main/java/com/lanhao/care/workflow/execution/WorkflowWorker.java) 定时执行。
+1. **接收问题。** [ConversationController](../src/main/java/com/aftersales/care/api/conversation/ConversationController.java) 提供 POST /api/chat 和 /api/chat/stream。网页使用 SSE。默认 flux 流式推送阶段进度和主助手正文增量，新一轮模型调用清空旧预览，最后用完整结果替换。切换 call 时仅有进度和最终答复。阶段提示不代表模型已经输出首个字。
+2. **选择版本。** [ConversationService](../src/main/java/com/aftersales/care/application/conversation/ConversationService.java) 通过 [AgentCatalog](../src/main/java/com/aftersales/care/application/catalog/AgentCatalog.java) 加载指定发布版本。服务端检查身份、草稿访问、固定模型策略、个人模型使用限制和同一会话的版本一致性。
+3. **确定客户在说什么。** [ContextAssembler](../src/main/java/com/aftersales/care/application/conversation/ContextAssembler.java) 读取用户有权查看的设备。[TaskPlanner](../src/main/java/com/aftersales/care/application/conversation/TaskPlanner.java) 结合 [客户用语](../src/main/resources/ontology.ttl)、[业务本体](../src/main/resources/ontology/business.ttl)、分句规则和现有申请，生成业务对象、建议动作、所需资料和任务状态。界面上的任务卡来自这一步。
+4. **准备证据。** 售后分支由 Java 预取快照和任务清单，运营分支由 [PortfolioService](../src/main/java/com/aftersales/care/application/quality/PortfolioService.java) 准备统计数据。模型只能通过本轮工具读取已经准备好的业务快照，重复调用不会重新查询数据库。
+5. **组装模型请求。** [ModelResolver](../src/main/java/com/aftersales/care/agent/harness/ModelResolver.java) 选择模型与凭据。[AgentEngine](../src/main/java/com/aftersales/care/agent/harness/AgentEngine.java) 创建工作区和 HarnessAgent，把系统指令、技能仓库、允许的工具和子助手注册到本轮实例。客户原话、历史与检索资料放在用户消息中，售后分支还附带任务计划。知识库资料标明由系统检索，投诉任务将提交条件与超时核查分开。单次生成默认最多 4096 Token，包含当前 DeepSeek 的推理用量。供应商报长度截断时保留用量并结束失败，不将片段保存为完整回答。参见[真实场景联调](DeepSeek真实模型前端联调记录.md)。
+6. **执行与记录。** [MeteredModel](../src/main/java/com/aftersales/care/agent/hook/MeteredModel.java) 记录模型请求、用量和费用。主助手最多迭代六轮，外层最多等待 110 秒。异常时记录失败信息，释放并发名额。一次问答可以对应多次模型调用。
+7. **用户确认后办理。** 模型回答不会触发付款、派工或审批。用户另行提交表单，由 [CaseService](../src/main/java/com/aftersales/care/application/aftersales/CaseService.java) 创建申请，或由 [ClaimService](../src/main/java/com/aftersales/care/application/complaint/ClaimService.java) 核对当前版本并办理。到期提醒、回访、外部审批轮询由 [WorkflowWorker](../src/main/java/com/aftersales/care/workflow/execution/WorkflowWorker.java) 定时执行。
 
 ## 三、一次退款咨询如何分工
 
@@ -89,10 +89,10 @@ sequenceDiagram
 
 | 组成 | 解决的问题 | 生效位置 |
 | --- | --- | --- |
-| 系统 Prompt | 由谁回答、需要遵守什么边界、如何处理矛盾和组织回答 | [AgentPrompts.system](../src/main/java/com/lanhao/care/agent/prompt/AgentPrompts.java) 在版本指令后追加技能名和只读约束 |
-| Skill | 这类业务按什么顺序核实资料、使用什么统计口径 | [SkillBundle.install](../src/main/java/com/lanhao/care/agent/skill/SkillBundle.java) 将技能写入本轮 bundle 目录。SDK 提供 load_skill_through_path，是否实际加载由模型决定 |
-| Tool 与 Permission | 允许读什么、调用范围有多大 | [AgentPermissions](../src/main/java/com/lanhao/care/agent/permission/AgentPermissions.java) 配置严格允许列表。关闭 Shell、通用网页访问、任意文件工具和动态子助手 |
-| 子助手 | 是否需要第二份证据核对意见 | [EvidenceReviewer](../src/main/java/com/lanhao/care/agent/subagent/EvidenceReviewer.java) 仅由售后分支注册，主模型可通过 agent_spawn 委派 |
+| 系统 Prompt | 由谁回答、需要遵守什么边界、如何处理矛盾和组织回答 | [AgentPrompts.system](../src/main/java/com/aftersales/care/agent/prompt/AgentPrompts.java) 在版本指令后追加技能名和只读约束 |
+| Skill | 这类业务按什么顺序核实资料、使用什么统计口径 | [SkillBundle.install](../src/main/java/com/aftersales/care/agent/skill/SkillBundle.java) 将技能写入本轮 bundle 目录。SDK 提供 load_skill_through_path，是否实际加载由模型决定 |
+| Tool 与 Permission | 允许读什么、调用范围有多大 | [AgentPermissions](../src/main/java/com/aftersales/care/agent/permission/AgentPermissions.java) 配置严格允许列表。关闭 Shell、通用网页访问、任意文件工具和动态子助手 |
+| 子助手 | 是否需要第二份证据核对意见 | [EvidenceReviewer](../src/main/java/com/aftersales/care/agent/subagent/EvidenceReviewer.java) 仅由售后分支注册，主模型可通过 agent_spawn 委派 |
 | 服务端业务规则 | 能否提交、撤回、升级或登记到账 | 应用服务、状态机、事务与审计。不能通过更改提示词绕过 |
 
 ### 这三份提示词的写作依据
@@ -111,17 +111,17 @@ sequenceDiagram
 | 来源 | 实际读取条件 | 注意事项 |
 | --- | --- | --- |
 | 业务会话 | 按账号及会话取最近六轮成功问答。保留上下文时按设备过滤，历史答复每条最多取 600 字符 | 切换版本应新建会话，不保证跨会话恢复未提交草稿 |
-| WeKnora | 售后模型分支在政策检索已启用且命中政策类诉求时调用。自定义知识助手按版本配置检索 | 只引用实际获得的资料编号。没有检索结果时不能补造条款 |
-| OpenViking | 售后模型分支已启用长期记忆、已选定设备且意图不只是进度时读取 L0，命中合规文件后再取 L1 和 L2 | [结案归档](../src/main/java/com/lanhao/care/memory/extraction/MemoryArchiver.java) 由主管触发，材料限事项类型、操作和时间。摘要生成与索引需在真实服务验证 |
-| 本地与 Redis 工作区 | 每次运行分配临时工作区，remote 模式使用 Redis 分布式存储。SDK 会话编号取本轮 run | 禁用工作区自动注入、SDK 会话持久化与内置记忆工具，历史由应用显式准备 |
+| WeKnora | 售后模型分支在政策检索已启用且命中政策类诉求时，按词表中的固定问题逐类检索。自定义知识助手按版本配置检索 | 只引用实际获得的资料编号。没有检索结果时不能补造条款 |
+| OpenViking | 售后模型分支已启用长期记忆、已选定设备且意图不只是进度时读取 L0，命中合规文件后再取 L1 和 L2 | [结案归档](../src/main/java/com/aftersales/care/memory/extraction/MemoryArchiver.java) 由主管触发，材料限事项类型、操作和时间。[归档正文和语义索引分开核验](OpenViking部署后账号与上下文接入指南.md) |
+| 本地与 Redis 工作区 | 每次运行分配临时工作区，remote 模式使用 Redis 分布式存储。SDK 会话编号取本轮 run | 关闭工作区自动注入、SDK 转录与内置记忆工具。应用准备跨轮历史，SDK 本地每轮使用独立内存状态，远程按部署配置保存到 Redis |
 | 上下文压缩 | 版本启用且全局允许时，阈值 12,000 Token，保留最近四条消息 | 影响本轮推理，不改变数据库历史、归档规则或 OpenViking 检索条件 |
 
 ## 六、版本升级与验证
 
-- **新库**首次启动只安装 care v2 与 insights v2。**已有 v1 的库**在运行新包时追加 v2，沿用原模型策略、知识范围、上下文设置与草稿标记，不覆盖旧记录。重复启动不会新增相同版本。v1 会话继续引用原主指令和技能，复核指令来自 [v1 存档](../src/main/resources/agents/care/history/v1/reviewer.md)。
+- **新库**首次启动只安装 care v3 与 insights v3。**已有 v1 或 v2 的库**在运行新包时追加 v3，沿用原模型策略、知识范围、上下文设置与草稿标记，不覆盖旧记录。重复启动不会新增相同版本。v1 会话继续引用原主指令和技能，复核指令来自 [v1 存档](../src/main/resources/agents/care/history/v1/reviewer.md)。
 - 后续修改内置指令需同步提升 AgentCatalog.BUILTIN_REVISION，保存历史 reviewer 并更新版本映射。仅替换同版本 Markdown 不会刷新数据库中的主 Prompt。发布前核对 prompt、skill 各自不超过 3,000 字符。
-- 运行项目根目录下的 `./tools/verify.ps1 -Offline`。[PromptReleaseTest](../src/test/java/com/lanhao/care/PromptReleaseTest.java) 验证旧库升级、重启防重、复核权限，以及由真实 HarnessAgent 发给本地测试模型的两份系统消息。模型返回固定文本，不能由此推断真实模型准确率。
-- 打开“智能助手”，新建会话，选择对应 v2 和已授权模型。用售后角色测试“退款批准后是不是已经到账”，用内部账号测试“上个月没有维修样本，重复维修率下降了吗”。分别核对回答、运行追踪中的只读工具和消费记录。规则模式可用来对照业务计划，不用于验证提示词。
-- 回退时，已有 v1 的环境可新建会话选择 v1。空库只有 v2，不会自动生成 v1。不要覆盖历史发布行。涉及应用包回退时需同时核对类路径上的复核指令和数据库版本。
+- 运行项目根目录下的 `./tools/verify.ps1 -Offline`。[PromptReleaseTest](../src/test/java/com/aftersales/care/PromptReleaseTest.java) 验证旧库升级、重启防重、复核权限，以及由真实 HarnessAgent 发给本地测试模型的两份系统消息。模型返回固定文本，不能由此推断真实模型准确率。
+- 打开“智能助手”，新建会话，选择对应 v3 和已授权模型。用售后角色测试“退款批准后是不是已经到账”，用内部账号测试“上个月没有维修样本，重复维修率下降了吗”。分别核对回答、运行追踪中的只读工具和消费记录。规则模式可用来对照业务计划，不用于验证提示词。
+- 回退时，保留旧版本的环境可新建会话选择原有版本。空库只有 v3，不会自动生成 v1。不要覆盖历史发布行。涉及应用包回退时需同时核对类路径上的复核指令和数据库版本。
 
 更多资料见 [业务对象及表结构](ontology-mapping.md)、[环境与配置](integration.md)、[尚未解决的业务缺口](implementation-review-20261217.md)。

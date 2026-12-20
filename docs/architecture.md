@@ -65,6 +65,8 @@ flowchart LR
 
 ontology.ttl 保存标准类别和别名。IntentVocabulary 通过 Jena 加载申请类型、互斥关系和政策依赖。IntentAnalyzer 分句提取复合诉求，IntentRules 排除否定、查询、撤销和条件式咨询。出现互斥草稿先请求澄清，提交时 ServicePolicy 再次校验。只从明确诉求生成候选草稿。涉及多台设备时分开办理。规则覆盖范围见 evaluation.tsv，尚未实现 OWL 复杂推理。服务端重新查询业务状态，模型答复没有业务写入权限。
 
+业务本体以 business.ttl 为基础。客服和管理员编辑关系与状态，技术岗独立审核。OntologyService 合并批准项，TaskPlanner 在一次规划中使用同一个发布号。关联字段属于说明性数据，不能改变仓储查询和访问控制。[维护入口与回退](ontology-mapping.md#生产环境里如何变更)
+
 ## 4. Agent、Prompt、Skill、Tool
 
 ```mermaid
@@ -93,6 +95,8 @@ flowchart TD
 
 ## 5. 上下文、记忆和知识
 
+业务表和会话统一存放在 PostgreSQL 的 after_sales 数据库、care 模式。Redis DB 2 存放远程 AgentScope 工作区。外部文档和结案记忆分开管理，参阅 [WeKnora 处理流程](WeKnora售后知识库与文件处理流程.md)和 [OpenViking 账号与上下文](OpenViking部署后账号与上下文接入指南.md)。
+
 ```mermaid
 flowchart LR
  DB[(conversation_turn 原文)] -->|最近六轮同设备同版本| B[上下文组装]
@@ -107,7 +111,7 @@ flowchart LR
  H -->|远程模式| R[Redis 工作区]
 ```
 
-原始问答独立保存。应用明确管理跨轮历史，SDK sessionId 使用独立 runId，禁用 SDK 状态重复持久化和自动长期记忆。模型输入有历史长度限制。压缩设置为 12000 Token 触发，保留最近 4 条消息，作用于当次推理内的消息列表。不会把一条长提示自动切成多轮。未实测长上下文效果。参考 [AgentScope 压缩](https://java.agentscope.io/v2/zh/docs/harness/compaction)。
+原始问答独立保存。应用管理跨轮历史，SDK sessionId 使用独立 runId。SDK 转录与自动长期记忆关闭，ReActAgent 仍独立持久化当轮状态。[生产能力取舍](agent-orchestration.md#6-agentscope-java-204-的生产装配取舍)记录了留存核对事项。模型输入有历史长度限制。压缩设置为 12000 Token 触发，保留最近 4 条消息，作用于当次推理内的消息列表。不会把一条长提示自动切成多轮。未实测长上下文效果。参考 [AgentScope 压缩](https://java.agentscope.io/v2/zh/docs/harness/compaction)。
 
 归档只取已完成事项类型、动作和时间。OpenViking 的目录层级生成由服务端负责，客户端主动读取，实际生成取决于服务器版本、索引和语义配置。[分层说明](https://github.com/volcengine/OpenViking/blob/main/docs/en/concepts/03-context-layers.md)与[检索文档](https://github.com/volcengine/OpenViking/blob/main/docs/en/api/06-retrieval.md)。设备 ID 全局唯一且本版无设备转让。未来转让须分离原企业记忆后再启用。检索失败记录降级，禁止由记忆认定当前退款结果。
 
@@ -171,4 +175,4 @@ flowchart LR
  A --> D[model_evaluation]
 ```
 
-耗时面板基于当前账号最近 150 次运行，成功样本取最近秩 P95。业务事件记录办理请求独立 traceId。日志只记录跟踪号、HTTP 方法、状态和耗时等元数据。Micrometer 记录 care.chat、care.model.calls、care.job.failure。AgentSpan 在对话和 HarnessAgent 创建 OpenTelemetry span。未连接外部 OTel Collector、Tempo、Grafana。POST /api/chat/stream 使用 SSE 推送 progress、result 或 failure，推送的是执行阶段与最终答复。断开连接不重新发起推理。
+耗时面板基于当前账号最近 150 次运行，成功样本取最近秩 P95。业务事件记录办理请求独立 traceId。日志只记录跟踪号、HTTP 方法、状态和耗时等元数据。Micrometer 记录 care.chat、care.model.calls、care.job.failure。AgentSpan 在对话和 HarnessAgent 创建 OpenTelemetry span。未连接外部 OTel Collector、Tempo、Grafana。POST /api/chat/stream 使用 SSE 推送 progress、result 或 failure。默认 flux 还会推送 reset 和 delta，前端只预览主助手的文本增量。配置 call 可关闭预览。完整 JSON 接口始终使用 call。断开连接不重新发起推理。

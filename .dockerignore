@@ -1,0 +1,9 @@
+.git
+.idea
+config/*local*
+*.key
+.env
+data/
+target/
+!target/aftersales-agent-*.jar
+*.log

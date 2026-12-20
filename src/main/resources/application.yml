@@ -49,6 +49,20 @@ care:
     url: ${CARE_WORKFLOW_URL:}
     token: ${CARE_WORKFLOW_TOKEN:}
 
+app:
+  # 使用系统模型时由部署环境提供凭据，与用户个人密钥分开。
+  agent:
+    # flux 实时显示主助手的正文，call 只发送进度和最终结果。
+    response-mode: "${APP_AGENT_RESPONSE_MODE:flux}"
+    model-name: "${APP_AGENT_MODEL_NAME:deepseek-v4.1-flash-1214}"
+    api-key: "${DASHSCOPE_API_KEY:}"
+    base-url: "${APP_AGENT_BASE_URL:https://llm-4gnez2jjngh7ty75.cn-beijing.maas.aliyuncs.com/compatible-mode/v1}"
+    timeout: 30s
+    # 百炼 DeepSeek V4 的思考与正文共享单次调用的输出预算。
+    dashscope-thinking: "${APP_AGENT_DASHSCOPE_THINKING:true}"
+    max-tokens: "${APP_AGENT_MAX_TOKENS:4096}"
+    temperature: 0.1
+
 ---
 # 仅在 remote 环境使用以下服务。默认 local 读取 application-local.yml，不连接远程数据库。
 # 外部文件可覆盖下列同名配置。密码、API Key 和知识库编号通过私有文件或环境变量提供。
@@ -56,10 +70,10 @@ spring:
   config:
     activate:
       on-profile: remote
-    import: "optional:${CARE_PRIVATE_CONFIG:file:./config/legacy-local.yml}"
-  # PostgreSQL 复用原数据库，售后应用只使用 care schema。
+    import: "optional:${CARE_PRIVATE_CONFIG:file:./config/aftersales-agent-local/remote/application.yml}"
+  # PostgreSQL 使用 after_sales 数据库，业务表统一归入 care schema。
   datasource:
-    url: "${SPRING_DATASOURCE_URL:jdbc:postgresql://192.168.56.10:5432/complaint_assistant}"
+    url: "${SPRING_DATASOURCE_URL:jdbc:postgresql://192.168.56.10:5432/after_sales}"
     username: "${SPRING_DATASOURCE_USERNAME:}"
     password: "${SPRING_DATASOURCE_PASSWORD:}"
     driver-class-name: org.postgresql.Driver
@@ -70,7 +84,7 @@ spring:
       connection-timeout: 3000
       validation-timeout: 2000
   data:
-    # Redis 保存 AgentScope 共享工作区。旧环境使用本机转发的 16379 端口。
+    # Redis 保存 AgentScope 共享工作区。本机私有配置覆盖主机和逻辑库。
     redis:
       client-type: lettuce
       host: "${SPRING_DATA_REDIS_HOST:127.0.0.1}"
@@ -83,15 +97,17 @@ spring:
 app:
   memory:
     # 工作区与 OpenViking 长期记忆分别存储。应用会在 Redis 前缀后追加 care:workspace:v1:。
-    key-prefix: "${CARE_MEMORY_KEY_PREFIX:complaint-assistant:conversation:}"
-    workspace: "${CARE_MEMORY_WORKSPACE:${java.io.tmpdir}/complaint-assistant-workspace}"
+    key-prefix: "${CARE_MEMORY_KEY_PREFIX:aftersales-agent:conversation:}"
+    workspace: "${CARE_MEMORY_WORKSPACE:${java.io.tmpdir}/aftersales-agent-workspace}"
 
-  # OpenViking 保存和检索长期记忆。沿用原开关，接通服务后设置 OPENVIKING_ENABLED=true。
+  # OpenViking 保存和检索长期记忆。未使用私有文件时按需设置 OPENVIKING_ENABLED=true。
   openviking:
     enabled: ${OPENVIKING_ENABLED:false}
     base-url: "${OPENVIKING_BASE_URL:http://127.0.0.1:1933}"
     api-key: "${OPENVIKING_API_KEY:}"
-    namespace: "${OPENVIKING_NAMESPACE:complaint-assistant}"
+    namespace: "${OPENVIKING_NAMESPACE:aftersales-agent}"
+    user: "${OPENVIKING_USER:investigator}"
+    account: "${OPENVIKING_ACCOUNT:quality-lab}"
     timeout: "${OPENVIKING_TIMEOUT:5s}"
 
   # WeKnora 检索售后政策。这里填写包含 /api/v1 的根地址，客户端会追加 /knowledge-search。
@@ -103,12 +119,3 @@ app:
     top-k: ${WEKNORA_TOP_K:3}
     min-score: ${WEKNORA_MIN_SCORE:0.6}
     timeout: "${WEKNORA_TIMEOUT:5s}"
-
-  # 使用系统模型时由部署环境提供凭据，与用户个人密钥分开。
-  agent:
-    model-name: "${APP_AGENT_MODEL_NAME:qwen3.8-max}"
-    api-key: "${APP_AGENT_API_KEY:}"
-    base-url: "${APP_AGENT_BASE_URL:}"
-    timeout: 30s
-    max-tokens: 1500
-    temperature: 0.1

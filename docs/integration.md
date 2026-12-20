@@ -8,16 +8,16 @@
 | remote | 从 application.yml 的 remote 段加载四项服务、工作区和模型参数，兼容外部私有文件 |
 | test | JUnit 显式设置 H2 内存 URL。连接器测试只请求回环 HTTP 服务 |
 
-配置来自同级 complaint-agent-assistant/src/main/resources/application.yml。未复制旧日志令牌、旧迁移、旧构建产物和本地凭证存档。config/legacy-local.yml 仅在本机，禁止提交和复制进容器镜像。原配置有回环地址的部分仍按原值保留，恢复环境后请确认转发或覆盖实际服务地址。新服务使用独立的数据库 schema、Redis 前缀与 OpenViking 根目录，工作目录使用 app.memory.workspace 下每次独立的临时子目录。Redis 在 app.memory.key-prefix 后追加 care:workspace:v1:。
+本机私有配置保存在 `config/aftersales-agent-local/remote/application.yml`。仅 remote 导入，禁止提交和打入镜像。请保留 remote 子目录，Spring Boot 默认会扫描 config 下一级的 application.yml，放错位置可能让 local 误用远程凭据。售后业务统一连接 `after_sales`。其中 `care` 是表和索引的命名空间，可以直接查询 `care.claim`，无需再建库或再配一个数据源。WeKnora 等平台自有数据保留在各自服务中。Redis 使用 DB 2 和 `aftersales-agent:conversation:care:workspace:v1:` 前缀，OpenViking 按用户和设备分目录。
 
-远程联调前在隔离 PostgreSQL 数据库预建 care 并授权对应数据库用户，或允许 Flyway 创建该 schema。已有表不做覆盖或 baseline。Hikari 的 search_path 设置为 care。远程不导入样例，没有订单线索时客户可以直接提交售后。设备只通过 EquipmentRepository 读取，当前实现查本库投影，实际销售系统需提供授权数据。客户与账号仍为固定映射，上线前应替换为真实企业身份和设备授权数据。
+远程联调前在隔离 PostgreSQL 数据库预建 care 并授权对应数据库用户，或允许 Flyway 创建该 schema。已有表不做覆盖或 baseline。Hikari 的 search_path 设置为 care。远程默认不导入样例。本次联调环境已单次使用 `--care.seed=true` 初始化，后续正常启动不传该选项，没有订单线索时客户可以直接提交售后。设备只通过 EquipmentRepository 读取，当前实现查本库投影，实际销售系统需提供授权数据。客户与账号仍为固定映射，上线前应替换为真实企业身份和设备授权数据。
 
 - 通过安全环境配置注入 CARE_CLIENT_PASSWORD、CARE_OTHER_PASSWORD、CARE_SERVICE_PASSWORD、CARE_ADMIN_PASSWORD。remote 未配置密码的账号不可登录。
 - CARE_MASTER_KEY 由 32 字节随机数据 Base64 编码。远端没有主密钥时拒绝保存个人 Key。本地生成的 config/vault-local.key 不应随数据库分发或无迁移替换。
 - SPRING_DATASOURCE_URL、SPRING_DATASOURCE_USERNAME、SPRING_DATASOURCE_PASSWORD、SPRING_DATA_REDIS_HOST、SPRING_DATA_REDIS_PORT、SPRING_DATA_REDIS_PASSWORD 可覆盖数据库和 Redis。
-- 供应商系统模型沿用 app.agent.model-name、api-key、base-url，使用 DashScope 原生 SDK。个人模型使用 OpenAI 兼容 SDK。care.allowed-hosts 为部署侧主机白名单，care.endpoints.<host> 可由部署方指定服务根路径。生产需进一步在出口限制目的地。remote 的内置业务助手默认只允许系统模型或本地规则，经过数据授权评审再放开 care.allow-personal-business-models。
-- WeKnora 使用 WEKNORA_ENABLED、WEKNORA_BASE_URL、WEKNORA_API_KEY 和 WEKNORA_KNOWLEDGE_BASE_ID，按旧 API 根路径 POST /knowledge-search，X-API-Key 鉴权。仅传规范化类别。实际库权限和接口版本有待核验。
-- OpenViking 通过 OPENVIKING_ENABLED、OPENVIKING_BASE_URL、OPENVIKING_API_KEY、OPENVIKING_NAMESPACE 配置。按原服务私有目录约定创建独立根，使用 /api/v1/fs/mkdir、/content/batch-write、/search/find、/content/abstract、/content/overview、/content/read 等接口。需核对服务器对私有 URI、批写和语义处理的支持。
+- 供应商系统模型沿用 app.agent.model-name、api-key、base-url，按 app.agent.protocol 选择协议。默认 auto 对 /v1 结尾的地址使用 OpenAI 兼容接口，/api/v1 和其余地址使用 DashScope。也可明确设置 openai 或 dashscope，修改配置后重启。个人模型使用 OpenAI 兼容 SDK。care.allowed-hosts 为部署侧主机白名单，care.endpoints.<host> 可由部署方指定服务根路径。生产需进一步在出口限制目的地。remote 的内置业务助手默认只允许系统模型或本地规则，经过数据授权评审再放开 care.allow-personal-business-models。
+- WeKnora 使用 WEKNORA_ENABLED、WEKNORA_BASE_URL、WEKNORA_API_KEY 和 WEKNORA_KNOWLEDGE_BASE_ID，向 API 根路径 POST /knowledge-search，X-API-Key 鉴权。内置售后按意图词表生成固定问题，多类政策分开查询。知识工具可按提问检索，接入范围见[文件和检索流程](WeKnora售后知识库与文件处理流程.md)。
+- OpenViking 通过 OPENVIKING_ENABLED、OPENVIKING_BASE_URL、OPENVIKING_API_KEY、OPENVIKING_NAMESPACE 配置。按原服务私有目录约定创建独立根，使用 /api/v1/fs/mkdir、/content/batch-write、/search/find、/content/abstract、/content/overview、/content/read 等接口。通过 OPENVIKING_ACCOUNT 和 OPENVIKING_USER 指定身份，见[接入指南](OpenViking部署后账号与上下文接入指南.md)。
 - 开启 remote 后使用 RedisDistributedStore.fromJedis 和 RemoteFilesystemSpec，使用隔离的工作区键。只使用独立 Redis，不支持集群认证或多副本接管。
 
 ### 主配置与私有文件
@@ -28,21 +28,51 @@
 | --- | --- | --- |
 | PostgreSQL | spring.datasource | SPRING_DATASOURCE_USERNAME、SPRING_DATASOURCE_PASSWORD |
 | Redis 共享工作区 | spring.data.redis 和 app.memory | SPRING_DATA_REDIS_PASSWORD，兼容 REDIS_PASSWORD |
-| OpenViking 长期记忆 | app.openviking | OPENVIKING_API_KEY，原配置默认关闭，启用时设 OPENVIKING_ENABLED=true |
+| OpenViking 长期记忆 | app.openviking | OPENVIKING_API_KEY，公共配置默认关闭，本机私有配置已打开，启用时设 OPENVIKING_ENABLED=true |
 | WeKnora 知识库 | app.policy-knowledge | WEKNORA_API_KEY、WEKNORA_KNOWLEDGE_BASE_ID，默认开启 |
 
-旧版 `config/legacy-local.yml` 可直接使用。该文件里的同名配置会覆盖主配置，包括地址和开关。若修改主配置后没有生效，请检查旧文件是否也写了这一项。命令行使用完整属性名时优先级更高，例如 `--app.openviking.enabled=true`。若要单独指定私有文件，可把 CARE_PRIVATE_CONFIG 设为本地文件 URI，例如 `file:/D:/secure/legacy-local.yml`。文件缺失时仍会加载主配置，不能据此判断鉴权已通过。
+本机 `config/aftersales-agent-local/remote/application.yml` 可直接使用。该文件里的同名配置会覆盖主配置，包括地址和开关。同名配置以 Spring Boot 属性优先级为准，本机直接写入的私有值可用完整命令行属性覆盖。若修改主配置后没有生效，请检查私有文件是否也写了这一项。命令行使用完整属性名时优先级更高，例如 `--app.openviking.enabled=true`。若要单独指定私有文件，可把 CARE_PRIVATE_CONFIG 设为本地文件 URI，例如 `file:/D:/secure/application.yml`。文件缺失时仍会加载主配置，不能据此判断鉴权已通过。
 
-新环境可仅注入环境变量，或参考 [私有配置模板](../config/legacy.example.yml) 只保存凭据。不要用模板覆盖已有私有文件。账号密码、主密钥和四项服务凭据都不打入 JAR。
+新环境可仅注入环境变量，或参考 [私有配置模板](../config/application.example.yml) 只保存凭据。不要用模板覆盖已有私有文件。账号密码、主密钥和四项服务凭据都不打入 JAR。
+
+## PostgreSQL 与 Redis 联调核对
+
+用数据库工具连接 `192.168.56.10:5432`，数据库填 `after_sales`，登录角色为 `quality_agent`，展开 Schemas → care → Tables。数据库编码为 UTF8。连接池设置 `search_path=care`，手工查询时建议带上模式名。库名、业务账号、密码及 Redis 凭据均在本机私有 YAML 中。维护角色为 `postgres`，仅用于管理员在虚拟机中执行 `docker exec -it WeKnora-postgres psql -U postgres -d postgres` 等授权操作。业务角色未获得 CREATEDB。上线时建议再分开迁移角色与仅有业务读写权限的应用角色。
+
+| 归属 | 真实库中的表 |
+| --- | --- |
+| 客户、设备和订单 | customer_account、customer_contact、equipment、sales_order、sales_item、service_profile |
+| 受理与办理 | service_case、claim、case_event、intake_snapshot、service_attachment、service_notice、return_request、complaint_detail、complaint_action |
+| 维修、回访和退款 | field_engineer、repair_order、repair_result、followup_result、refund_decision、refund_transfer |
+| 时效、调度和质量 | response_clock、response_policy、sla_checkpoint、job、quality_report |
+| 版本、知识和本体 | agent_release、release_review、enterprise_knowledge、knowledge_review、ontology_change、ontology_head |
+| 会话、用量和评测 | conversation_turn、conversation_plan、run_step、invocation、credential、model_profile、evaluation、model_evaluation |
+| 迁移和种子 | flyway_schema_history、scenario_seed |
+
+共 42 张表，含一张 Flyway 历史表。初始数据由应用的种子逻辑一次性写入，审批与交易流水按实际业务产生。不要为填满空表直接伪造审批记录。以下只读 SQL 可在该库复查。
+
+```sql
+SELECT current_database(), current_user;
+SELECT count(*) FROM information_schema.tables
+ WHERE table_schema = 'care' AND table_type = 'BASE TABLE';
+SELECT version, description, success FROM care.flyway_schema_history
+ WHERE version IS NOT NULL ORDER BY installed_rank;
+SELECT (SELECT count(*) FROM care.customer_account) AS customers,
+       (SELECT count(*) FROM care.equipment) AS equipment,
+       (SELECT count(*) FROM care.sales_order) AS orders,
+       (SELECT count(*) FROM care.claim) AS claims;
+```
+
+Redis 连接 `192.168.56.10:16379`，选择 DB 2。按需使用 SCAN 检查项目键前缀。空闲时前缀可能没有键。不要执行 FLUSHDB、FLUSHALL 或清理其他项目键。虚拟机重启后，应分别检查数据库迁移、Redis 工作区写后回读、WeKnora 真实查询和 OpenViking 定向搜索。仅访问应用健康接口无法覆盖后两项。
 
 ## 换机启动
 
-沿用现有私有配置时请单独安全迁移 config/legacy-local.yml。也可以只迁移 JAR 并在新机器上注入所需环境变量。若目标数据库已有个人凭据，必须使用加密这些凭据的原主密钥。同机调试脚本会尝试读取 config/vault-local.key，生产应单独注入 CARE_MASTER_KEY。未设置的登录密码会交互询问，空值禁用对应账号。
+沿用现有私有配置时请单独安全迁移 config/aftersales-agent-local/remote/application.yml。也可以只迁移 JAR 并在新机器上注入所需环境变量。若目标数据库已有个人凭据，必须使用加密这些凭据的原主密钥。同机调试脚本会尝试读取 config/vault-local.key，生产应单独注入 CARE_MASTER_KEY。未设置的登录密码会交互询问，空值禁用对应账号。
 
-| 旧配置默认地址 | 用途 |
+| 本机联调地址 | 用途 |
 | --- | --- |
-| 192.168.56.10:5432/complaint_assistant | PostgreSQL 的 care schema |
-| 127.0.0.1:16379 | Redis |
+| 192.168.56.10:5432/after_sales | PostgreSQL 的 care schema |
+| 192.168.56.10:16379 | Redis |
 | http://127.0.0.1:18080/api/v1 | WeKnora |
 | http://127.0.0.1:1933 | OpenViking |
 
@@ -51,11 +81,11 @@
 ./tools/start-remote.ps1 -EnableMemory
 ```
 
-第一条只检查启动参数和默认私有文件是否存在，不校验凭据或连通性。第二条保留原有端口和凭据，显式启用 OpenViking。回环地址要求换机后具备相同本地转发。如果四个服务全部直接监听同一虚拟机地址，可在第二条加 `-VmHost 虚拟机IP`。不传该参数就不会统一改地址。直接运行也可以使用 `java -jar data/aftersales-agent.jar --spring.profiles.active=remote`，此时自行注入账号密码，记忆开关使用原设置。不要在 local 和 remote 同时启用时运行。环境恢复后验证数据库迁移、Redis 临时工作区、知识来源、L0/L1 生成、索引延迟、L2 正文权限和供应商账单。
+第一条只检查启动参数和默认私有文件是否存在，不校验凭据或连通性。第二条保留原有端口和凭据，显式启用 OpenViking。回环地址要求换机后具备相同本地转发。如果四个服务全部直接监听同一虚拟机地址，可在第二条加 `-VmHost 虚拟机IP`。不传该参数就不会统一改地址。直接运行也可以使用 `java -jar data/aftersales-agent.jar --spring.profiles.active=remote`，此时自行注入账号密码，记忆开关使用原设置。不要在 local 和 remote 同时启用时运行。验收边界见[验证记录](verification.md)。
 
-## 蓝昊流程桥接
+## 售后服务中心流程桥接
 
-现有业务办理平台还没有售后模板。本工程实现的是以下建议契约的客户端，未修改 lh-web-newfront，也未向其发起请求。对端需要提供服务身份适配层，不能用浏览器登录态代替。
+现有业务办理平台还没有售后模板。本工程实现的是以下建议契约的客户端，未修改外部业务前端，也未向其发起请求。对端需要提供服务身份适配层，不能用浏览器登录态代替。
 
 设置 CARE_WORKFLOW_URL 为完整实例集合 URL，例如 https://workflow.example.invalid/internal/workflows/instances，末尾无斜杠。CARE_WORKFLOW_TOKEN 以 Bearer 方式由服务端发送。未配置地址时使用本地主管审核。配置地址后新申请走外部审批，连接失败不允许绕回本地批准。
 

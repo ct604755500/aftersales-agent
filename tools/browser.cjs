@@ -5,6 +5,45 @@ const assert = require('node:assert/strict')
     executablePath: process.env.CARE_CHROME,
     headless: true,
   })
+  // 仅在隔离脚本内使用本机替身。第二段必须等页面显示第一段之后才能发送。
+  let finishAnswer
+  let calls = 0
+  const modelServer = require('node:http').createServer(async (req, res) => {
+    let raw = ''
+    for await (const part of req) raw += part
+    const request = JSON.parse(raw)
+    if (req.headers.authorization !== 'Bearer local-browser-fixture' || request.max_tokens !== 4096) {
+      res.writeHead(401).end()
+      return
+    }
+    if (req.url !== '/v1/chat/completions' || request.model !== 'browser-contract') {
+      res.writeHead(400).end()
+      return
+    }
+    calls++
+    if (!request.stream) {
+      res.writeHead(200, {'Content-Type':'application/json'})
+      res.end(JSON.stringify({id:'call-test',object:'chat.completion',created:1777000000,model:request.model,
+        choices:[{index:0,message:{role:'assistant',content:'完整返回'},finish_reason:'stop'}],
+        usage:{prompt_tokens:12,completion_tokens:2,total_tokens:14}}))
+      return
+    }
+    res.writeHead(200, {'Content-Type':'text/event-stream','Cache-Control':'no-cache'})
+    const chunk = (delta, reason=null) => res.write('data: '+JSON.stringify({
+      id:'stream-test',object:'chat.completion.chunk',created:1777000000,model:request.model,
+      choices:[{index:0,delta,finish_reason:reason}],
+      ...(reason ? {usage:{prompt_tokens:12,completion_tokens:3,total_tokens:15}} : {})
+    })+'\n\n')
+    chunk({role:'assistant',reasoning_content:'内部思考不可见'})
+    chunk({content:'第一段<测试>'})
+    finishAnswer = () => {
+      chunk({content:'，第二段'})
+      chunk({},'stop')
+      res.end('data: [DONE]\n\n')
+    }
+  })
+  if (process.env.CARE_TEST_MODEL_PORT) await new Promise((resolve,reject) =>
+    modelServer.once('error',reject).listen(Number(process.env.CARE_TEST_MODEL_PORT),'127.0.0.1',resolve))
   const p = await browser.newPage({ viewport: { width: 1360, height: 900 } })
   p.setDefaultTimeout(4500)
   const errors = []
@@ -134,6 +173,24 @@ const assert = require('node:assert/strict')
     await p.waitForLoadState('networkidle')
     await action('费用复核', '受理')
     await action('费用复核', '送审')
+    await click('page','reports')
+    await p.locator('[data-action=ontology]:visible').click()
+    await click('editRelation')
+    await p.fill('#ontologyDraft [name=label]', '售后联络人')
+    await p.selectOption('#ontologyDraft [name=from]', 'Enterprise')
+    await p.selectOption('#ontologyDraft [name=to]', 'Contact')
+    await p.selectOption('#ontologyDraft [name=fromColumn]','customer_account.id')
+    await p.selectOption('#ontologyDraft [name=toColumn]','customer_contact.account_id')
+    await click('addJoin')
+    assert.equal(await p.inputValue('#ontologyDraft [name=joins]'),'customer_account.id=customer_contact.account_id')
+    await p.fill('#ontologyDraft [name=reason]', '核对企业联系人')
+    await p.click('#ontologyDraft button.primary')
+    await click('editOntologyDraft')
+    await p.fill('#ontologyDraft [name=label]', '售后联系窗口')
+    await p.click('#ontologyDraft button.primary')
+    await click('submitOntology')
+    await wait('待审核')
+    await click('close')
     await click('logout')
     await login('admin')
     await click('page', 'cases')
@@ -171,17 +228,39 @@ const assert = require('node:assert/strict')
     await click('reviewQueue')
     await wait('暂无待审版本')
     await click('close')
+    await click('page','reports')
+    await p.locator('[data-action=ontology]:visible').click()
+    assert.equal(await p.locator('[data-action=editRelation]').count(),0)
+    await click('ontologyChanges')
+    await click('reviewOntology')
+    await p.selectOption('#ontologyReview [name=approved]','true')
+    await p.fill('#ontologyReview [name=opinion]','关系及字段已核对')
+    await p.click('#ontologyReview button.primary')
+    await wait('已发布 · 版本 1')
+    await click('close')
     await click('logout')
     await login('admin')
     await click('page', 'reports')
-    await click('ontology')
+    await p.locator('[data-action=ontology]:visible').click()
     await p.locator('dialog td:visible').filter({ hasText: /^费用复核申请$/ }).first().waitFor()
     await p.getByText('业务对象与字段', { exact: true }).click()
     await wait('claim.kind=费用复核')
     await p.getByText('业务关系与关联条件', { exact: true }).click()
     await wait('本单联系人')
+    await wait('售后联系窗口')
+    const downloading = p.waitForEvent('download')
+    await p.getByText('导出已发布 TTL').click()
+    const download = await downloading
+    assert.equal(download.suggestedFilename(),'business-v1.ttl')
+    assert.ok(require('node:fs').readFileSync(await download.path(),'utf8').includes('售后联系窗口'))
     await p.getByText('核查资料的来源', { exact: true }).click()
     await wait('退款申请 · 退款审批 · 退款执行记录')
+    await p.getByText('业务状态与建议动作',{exact:true}).click()
+    await click('editState','待受理')
+    await p.uncheck('#ontologyDraft [value=CANCEL]')
+    await p.fill('#ontologyDraft [name=reason]','测试状态维护')
+    await p.click('#ontologyDraft button.primary')
+    await wait('测试状态维护')
     await click('close')
     await click('generateReport')
     await p.waitForSelector('details')
@@ -258,6 +337,38 @@ const assert = require('node:assert/strict')
     await switchUser('client')
     await action('退款', '确认', 'LH-001')
     assert.match(await refundRow.innerText(), /已完成/)
+    if (process.env.CARE_TEST_MODEL_PORT) {
+      await click('page','chat')
+      const previousForm = await p.waitForSelector('#ask')
+      await click('new')
+      await p.waitForFunction(form => !form.isConnected, previousForm)
+      await p.selectOption('#model','system')
+      await p.fill('#ask textarea','查询设备服务进度')
+      const outgoing = p.waitForRequest(r=>r.url().endsWith('/api/chat/stream'))
+      await p.click('#ask button')
+      const posted = (await outgoing).postDataJSON()
+      if (process.env.APP_AGENT_RESPONSE_MODE === 'call') {
+        await wait('完整返回')
+        const transcript = await p.evaluate(() => window.careEventLog)
+        assert.match(transcript, /event:progress[\s\S]*event:result[\s\S]*完整返回/)
+        assert.doesNotMatch(transcript, /event:(reset|delta|failure)/)
+      } else {
+        await p.getByText('第一段<测试>',{exact:true}).waitFor({timeout:12000})
+        assert.equal(await p.getByText('内部思考不可见').count(),0)
+        finishAnswer()
+        await wait('第一段<测试>，第二段')
+        const transcript = await p.evaluate(()=>window.careEventLog)
+        assert.match(transcript,/event:delta[\s\S]*第一段[\s\S]*event:delta[\s\S]*第二段[\s\S]*event:result/)
+        assert.doesNotMatch(transcript,/内部思考不可见|event:failure/)
+      }
+      const complete = await p.request.post(process.env.CARE_URL+'/api/chat',{
+        headers:{'X-Care':'1'},data:{...posted,session:'call-browser-test'}})
+      assert.equal((await complete.json()).answer,'完整返回')
+      assert.equal(calls,2)
+      console.log(process.env.APP_AGENT_RESPONSE_MODE === 'call'
+        ? 'PASS call mode via SSE without deltas, JSON and one request per turn'
+        : 'PASS Flux first delta before completion, hidden reasoning, call and one request per turn')
+    }
     await p.setViewportSize({ width: 390, height: 844 })
     await click('page', 'home')
     await p.waitForSelector('.metric')
@@ -270,6 +381,8 @@ const assert = require('node:assert/strict')
     console.log(errors, (await p.locator('body').innerText()).slice(-500))
     throw e
   } finally {
+    modelServer.closeAllConnections()
+    modelServer.close()
     await browser.close()
   }
 })()

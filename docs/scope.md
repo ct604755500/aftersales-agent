@@ -1,8 +1,10 @@
 # 原版范围索引
 
-本文为最初实现的历史说明。V11 的逐项交付和未满足要求见 [交付矩阵](delivery.md)，验收按 [业务步骤](acceptance.md) 操作。
+本文为最初实现的历史说明。V12 本体维护、环境集成、Flux 和品牌清理的验收结果见 [交付矩阵](delivery.md)，验收按 [业务步骤](acceptance.md) 操作。
 
 保留一个 Boot 进程和一个静态站点，不合并若依工程。只读查询销售订单和设备线索，禁止建档、修改和删除设备。不要求客户先定位故障。Skill 与 Prompt 按 Agent 成套发布。外部工作流、供应商、知识服务需要区分代码、替身测试、实机结果。
+
+本次复核覆盖 ENV-01 单库与 Redis 工作区、KB-01 政策资料与切片、MEM-01 设备记忆、CHAT-02 流式回答和 DEV-02 包名与配置隔离。验证方法见[本次实测](verification.md)。
 
 | 用户业务 | 自动化节点 | 验收依据 |
 |---|---|---|
@@ -25,7 +27,7 @@
 
 ## 代码核对路径
 
-下表以 src/main/java/com/lanhao/care 为起点。WF 编号用于需求追踪，外部引擎只对接主管审批两类流程。其余节点由本地事务、定时任务或人工确认完成。
+下表以 src/main/java/com/aftersales/care 为起点。WF 编号用于需求追踪，外部引擎只对接主管审批两类流程。其余节点由本地事务、定时任务或人工确认完成。
 
 | 范围 | 入口与关键类 | 验证位置 |
 | --- | --- | --- |
@@ -35,10 +37,11 @@
 | WF07 时间线 | api/aftersales/EvidenceController、observability/audit/CaseAudit。办理动态从事件表查询，无短信外发 | acceptance A、F |
 | WF08、09 回访与归档 | WorkflowUpdates、memory/extraction/MemoryArchiver、infrastructure/openviking/OpenVikingMemory | acceptance B、G，需远端验证索引 |
 | WF10 报表 | application/quality/QualityReports、domain/quality/ServicePeriod。上海时间 01:05 及手动触发 | ServiceJourneyTest、acceptance F |
-| 外部审批 | workflow/integration/ApprovalGateway → infrastructure/lhplatform/LhApprovalGateway。失败交给 workflow/recovery/JobRecovery | ConnectorTest，尚缺对端合同确认与联调 |
+| 外部审批 | workflow/integration/ApprovalGateway → infrastructure/approval/HttpApprovalGateway。失败交给 workflow/recovery/JobRecovery | ConnectorTest，尚缺对端合同确认与联调 |
 | 对话与控制 | api/conversation/ConversationController → application/conversation/ConversationService → agent/harness/AgentEngine | 浏览器 SSE、ConnectorTest |
 | 业务 Agent 资产 | application/catalog/AgentCatalog、agent/prompt/AgentPrompts、agent/skill/SkillBundle、agent/permission/AgentPermissions、agent/subagent/EvidenceReviewer | acceptance E，子 Agent 真实调用待测 |
 | ONT-02 业务本体 | [业务对象、核查资料和关联条件](ontology-mapping.md) → BusinessGraph、BusinessSchema → 服务运营 | BusinessOntologyTest、BusinessSchemaTest、tools/browser.cjs |
+| ONT-03 本体维护 | 客服及管理员编辑关系和状态 → 技术独立审批 → 已发布视图、计划建议及 TTL 导出 | OntologyPublicationTest、tools/browser.cjs，真实生产数据库待联调 |
 | 意图与知识 | agent/intent/IntentAnalyzer → ontology/mapping/IntentVocabulary → ontology/reasoning/IntentRules。memory/retrieval/EvidenceRetriever 按关系决定检索 | evaluation.tsv、ConnectorTest |
 | 计量与追踪 | agent/hook/MeteredModel、observability/tracing/AgentSpan、infrastructure/persistence/JdbcUsageLedger | acceptance D、G |
 | 评测 | evaluation/runner/EvaluationRunner 和 ModelEvaluator。AnswerChecks 判断词项、工具列表和时延，不能衡量全部推理正确性 | acceptance E、G |

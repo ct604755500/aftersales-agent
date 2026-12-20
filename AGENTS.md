@@ -1,4 +1,4 @@
-# 蓝昊售后工作台开发约定
+# 售后工作台开发约定
 
 适用于本项目全部目录。先读 README 和 docs，按任务读取 .agents/skills 的对应 SKILL.md。
 - Java 21，Spring Boot 单进程，静态页面与 REST 分离，保持 java -jar 即可用。遵循阿里巴巴 Java 开发手册适用规约，构造注入，事务围绕单次本地写入，SQL 绑定参数，异常返回可追踪编号。

@@ -55,7 +55,7 @@ const icon = (k) =>
 const brand =
   '<div class="logo">' +
   icon('logo') +
-  '<div>蓝昊智服<small>LANHAO CARE</small></div></div>'
+  '<div>售后工作台<small>AFTERSALES</small></div></div>'
 const titles = {
   home: '工作概览',
   chat: '智能助手',
@@ -178,7 +178,9 @@ async function api(path, data) {
 }
 function login() {
   user = null
+  ontology = editingRule = null
   modal.close()
+  modal.replaceChildren()
   root.innerHTML =
     '<div class="login"><form class="panel" id="login">' +
     brand +
@@ -1268,6 +1270,100 @@ function fresh() {
   activeDevice = ''
   answer = null
 }
+let ontology, editingRule
+const canEditOntology = () => ['staff', 'admin'].includes(user.role)
+const actionNames = { CANCEL: '撤回', AMEND: '变更', REMIND: '催办', ESCALATE: '升级', SUPPLEMENT: '补充材料', REOPEN: '重新打开' }
+const actionLabels = (rule) => ['查询', ...rule.actions.map((a) => actionNames[a])].join('、')
+const conceptName = (key) => ontology.concepts[key]?.label || key
+function ruleText(rule) {
+  if (!rule) return '新增条目'
+  if (rule.retired) return '停用 ' + rule.label
+  if (rule.category === 'STATE') return rule.label + '（状态值 ' + rule.key + '） · ' + actionLabels(rule)
+  return [conceptName(rule.from),rule.label,conceptName(rule.to)].join(' → ') +
+    (rule.joins.length ? ' · ' + rule.joins.join('，') : ' · 仅描述业务关系')
+}
+function showChanges() {
+  const names = { DRAFT:'草稿', PENDING:'待审核', REJECTED:'已驳回', PUBLISHED:'已发布' }
+  const rows = ontology.changes.map((c) => {
+    const own = c.author === user.name && canEditOntology()
+    let buttons = ''
+    if (own && c.status === 'DRAFT')
+      buttons = btn('editOntologyDraft','编辑草稿',c.id) + btn('submitOntology','提交审核',c.id,'primary')
+    if (user.role === 'technical' && c.author !== user.name && c.status === 'PENDING')
+      buttons = btn('reviewOntology','审核变更',c.id,'primary')
+    if (own && c.status === 'REJECTED') buttons = btn('retryOntology','重新起草',c.id)
+    if (canEditOntology() && c.status === 'PUBLISHED' && c.before && !c.proposed.retired)
+      buttons = btn('restoreOntology','按修改前的内容起草',c.id)
+    return '<section class="ontology-change"><div class="row">' +
+      tag(names[c.status] + (c.publishedRevision ? ' · 版本 ' + c.publishedRevision : '')) +
+      '<small>' + esc(c.author) + ' · 草稿第 ' + c.draftRevision + ' 版 · ' + time(c.created) + '</small></div>' +
+      changeDetails(c) +
+      (c.opinion ? note(reviewText(c)) : '') + '<div class="row">' + buttons + '</div></section>'
+  })
+  open('本体变更', '<div class="ontology row">' + btn('ontology','返回本体') +
+    '<span>当前发布版本 ' + ontology.revision + '</span></div>' + (rows.join('') || note('暂无变更')))
+}
+function reviewText(c) {
+  return c.reviewer + ' · ' + time(c.decided) + ' · ' + c.opinion
+}
+function changeDetails(c) {
+  return table(['核对项','内容'], [
+    ['修改前',esc(ruleText(c.before))], ['修改后',esc(ruleText(c.proposed))], ['原因',esc(c.reason)]
+  ])
+}
+function editRule(category, rule, draft) {
+  const isState = category === 'STATE'
+  const key = rule?.key
+  const allowRetire = isState ? (Object.hasOwn(ontology.stateRules,key) && !Object.hasOwn(ontology.actionLimits,key)) :
+    (Object.hasOwn(ontology.relations,key) && !ontology.baselineRelations.includes(key))
+  const id = draft?.id || uid()
+  editingRule = {id, category, key, baseRevision:draft?.baseRevision ?? ontology.revision,
+    draftRevision:draft?.draftRevision || 0}
+  const concepts = Object.entries(ontology.concepts).map(([k,v]) => [k,v.label])
+  const choices = [['','请选择业务对象'],...concepts]
+  const actions = Object.hasOwn(ontology.actionLimits,key) ? ontology.actionLimits[key] : ontology.availableActions
+  const fields = isState ?
+    note('查询始终可用。勾选助手可以建议的操作。实际办理仍按业务流程校验权限和状态。') +
+    '<div class="row">' + actions.map((a) => '<label><input type="checkbox" name="actions" value="' +
+      esc(a) + '" ' + (rule?.actions.includes(a) ? 'checked' : '') + '>' + esc(actionNames[a]) + '</label>').join('') + '</div>' :
+    '<label>起点<select required name="from">' + options(choices,rule?.from) + '</select></label>' +
+    '<label>终点<select required name="to">' + options(choices,rule?.to) + '</select></label>' +
+    '<div class="row"><label>起点字段<select name="fromColumn"></select></label>' +
+    '<label>终点字段<select name="toColumn"></select></label>' +
+    btn('addJoin','添加条件') + '</div>' +
+    '<label>关联条件（可选，每行一条）<textarea name="joins" maxlength="2000">' + esc(rule?.joins.join('\n')) + '</textarea></label>' +
+    '<div id="joinHelp"></div>'
+  open(isState ? '维护业务状态' : '维护业务关系',
+    '<form id="ontologyDraft" class="ontology">' +
+    note('审批后对全平台生效。请勿填写客户信息。' + (isState ? (key ? '状态值固定为“'+key+'”。' : '新增名称将作为状态值，需业务系统支持该状态。') : '关系用于描述对象关联，不会执行查询。')) +
+    input('label', isState ? '状态显示名称' : '关系名称','text','maxlength="60" value="'+esc(rule?.label)+'"') +
+    fields + (allowRetire ? '<label><input type="checkbox" name="retired" '+ (rule?.retired?'checked':'') +
+      '>申请停用此条目（保留历史，不能同时修改内容）</label>' : '') + area('reason','变更原因',500) + send('保存草稿') + btn('ontology','返回本体') + '</form>')
+  const f = $('ontologyDraft')
+  f.elements.reason.value = draft?.reason || ''
+  if (!isState) {
+    const help = () => {
+      const columns = (name) => ontology.concepts[f.elements[name].value]?.columns || []
+      for (const side of ['from','to']) {
+        const fields = columns(side)
+        f.elements[side+'Column'].innerHTML = options(fields.length ? fields.map(x=>[x,x]) : [['','无可选字段']])
+      }
+      $('joinHelp').innerHTML = note('选择两端字段后点击“添加条件”。留空仅描述业务关系。更换对象后请核对原有关联条件。')
+    }
+    f.elements.from.addEventListener('change',help)
+    f.elements.to.addEventListener('change',help)
+    help()
+  }
+}
+async function saveOntologyDraft(body,form) {
+  const {id,key,category,baseRevision,draftRevision} = editingRule
+  const label = body.label.trim()
+  const rule = {category, key:key || (category === 'STATE' ? label : 'rel-' + id), label,
+    from:body.from || '',to:body.to || '',joins:(body.joins || '').split('\n').map(x=>x.trim()).filter(Boolean),
+    actions:form.getAll('actions'),retired:form.has('retired')}
+  await api('agents/ontology/'+id+'/draft',{baseRevision,draftRevision,rule,reason:body.reason})
+  await click('ontologyChanges')
+}
 async function click(action, id) {
   const host =
     '<label>供应商<select name="host">' +
@@ -1279,7 +1375,10 @@ async function click(action, id) {
       filter = ''
       break
     case 'close':
-      return modal.close()
+      modal.close()
+      modal.replaceChildren()
+      ontology = editingRule = null
+      return
     case 'logout':
       await api('logout', {})
       return login()
@@ -1297,13 +1396,54 @@ async function click(action, id) {
         id
       )
     }
+    case 'addJoin': {
+      const {fromColumn,toColumn,joins} = $('ontologyDraft').elements
+      if (!fromColumn.value || !toColumn.value) throw Error('请先选择两端的业务对象和字段')
+      const conditions = new Set(joins.value.split('\n').map(x=>x.trim()).filter(Boolean))
+      conditions.add(fromColumn.value+'='+toColumn.value)
+      joins.value = [...conditions].join('\n')
+      return
+    }
+    case 'ontologyChanges':
+      ontology = await api('agents/ontology')
+      return showChanges()
+    case 'editState':
+      return editRule('STATE',ontology.stateRules[id])
+    case 'editRelation':
+      return editRule('RELATION',ontology.relations[id])
+    case 'editOntologyDraft':
+    case 'retryOntology':
+    case 'restoreOntology':
+    case 'submitOntology':
+    case 'reviewOntology': {
+      const c = ontology.changes.find(item=>item.id === id)
+      if (action === 'submitOntology') {
+        await api('agents/ontology/'+id+'/submit',{draftRevision:c.draftRevision})
+        return click('ontologyChanges')
+      }
+      if (action === 'reviewOntology')
+        return open('技术审核', '<form class="ontology" id="ontologyReview" data-id="'+esc(id)+'">' +
+          note('提交人 ' + c.author + ' · 草稿第 ' + c.draftRevision + ' 版。通过后立即对全平台生效。') +
+          changeDetails(c) + '<label>审核决定<select required name="approved"><option value="">请选择</option>' +
+          '<option value="false">驳回</option><option value="true">通过并发布</option></select></label>' +
+          area('opinion','审核意见',500) + send('确认审核') + btn('ontologyChanges','返回列表') + '</form>')
+      const rule = action === 'restoreOntology' ? c.before : c.proposed
+      return editRule(rule.category, action === 'retryOntology' && !c.before ? {...rule,key:null} : rule,
+        action === 'editOntologyDraft' ? c : null)
+    }
     case 'ontology': {
       const graph = await api('agents/ontology')
+      ontology = graph
+      const editor = canEditOntology()
       const concept = (id) => graph.concepts[id]?.label || id
       const group = (name, body) =>
         '<details><summary>' + esc(name) + '</summary>' + body + '</details>'
       return open(
         '业务本体',
+        '<div class="ontology row">' + tag('发布版本 ' + graph.revision) +
+        (editor ? btn('editRelation','新增关系') + btn('editState','新增状态') : '') +
+        (graph.changes ? '<a href="/api/agents/ontology/'+graph.revision+'/business.ttl" download>导出已发布 TTL</a>' +
+          btn('ontologyChanges','变更与审核','','primary') : '') + '</div>' +
         note('以下是业务规则和数据来源。查询具体记录、提交申请时仍需核对权限。') +
           group(
             '业务对象与字段',
@@ -1325,14 +1465,22 @@ async function click(action, id) {
           group(
             '业务关系与关联条件',
             table(
-              ['从', '关系', '到', '关联条件'],
+              ['从', '关系', '到', '关联条件', ...(editor ? ['操作'] : [])],
               Object.values(graph.relations).map((link) => [
                 esc(concept(link.from)),
                 esc(link.label),
                 esc(concept(link.to)),
                 esc(link.joins.join(' · ') || '—'),
+                ...(editor ? [btn('editRelation','编辑',link.key)] : []),
               ])
             )
+          ) +
+          group('业务状态与建议动作',
+            table(['状态值','显示名称','可建议操作',...(editor ? ['操作'] : [])],
+              Object.values(graph.stateRules).map(rule => [
+                esc(rule.key),esc(rule.label),esc(actionLabels(rule)),
+                ...(editor ? [btn('editState','编辑',rule.key)] : [])
+              ]))
           ) +
           group(
             '核查资料的来源',
@@ -1805,7 +1953,7 @@ document.addEventListener('submit', async (e) => {
   const f = e.target,
     form = new FormData(f),
     body = Object.fromEntries(form),
-    button = f.querySelector('button'),
+    button = e.submitter || f.querySelector('button'),
     text = button.textContent
   button.disabled = true
   button.textContent = '处理中…'
@@ -1820,6 +1968,14 @@ document.addEventListener('submit', async (e) => {
       return
     }
     switch (f.id) {
+      case 'ontologyDraft':
+        return await saveOntologyDraft(body,form)
+      case 'ontologyReview': {
+        const change = ontology.changes.find(item=>item.id===f.dataset.id)
+        await api('agents/ontology/'+change.id+'/review',{draftRevision:change.draftRevision,
+          approved:body.approved==='true',opinion:body.opinion})
+        return await click('ontologyChanges')
+      }
       case 'login':
         user = await api('login', body)
         page = 'home'
@@ -1945,6 +2101,29 @@ api('me')
   })
 
 async function streamChat(body, button) {
+  const messages = $('messages')
+  const preview = document.createElement('div')
+  preview.className = 'bubble'
+  preview.setAttribute('aria-label', '生成中的回答')
+  preview.style.whiteSpace = 'pre-wrap'
+  const update = (event, text) => {
+    if (body.session !== session || !messages?.isConnected || page !== 'chat') return
+    if (event === 'reset') {
+      preview.replaceChildren()
+      preview.remove()
+    } else if (text) {
+      if (!preview.isConnected) messages.append(preview)
+      preview.append(document.createTextNode(text))
+      messages.scrollTop = messages.scrollHeight
+    }
+  }
+  try {
+    return await readChatEvents(body, button, update)
+  } finally {
+    preview.remove()
+  }
+}
+async function readChatEvents(body, button, update) {
   const res = await fetch('/api/chat/stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Care': '1' },
@@ -1976,6 +2155,7 @@ async function streamChat(body, button) {
         .join('\n')
       if (!content) continue
       const payload = JSON.parse(content)
+      if (event === 'reset' || event === 'delta') update(event, payload.text)
       if (event === 'result') return payload
       if (event === 'failure')
         throw Error(payload.message + ' · ' + payload.trace.slice(0, 8))

@@ -1,0 +1,18 @@
+# 可选的私有文件模板。只在没有 config/aftersales-agent-local/remote/application.yml 时按需复制，避免覆盖已有凭据。
+# 地址、端口、超时和开关已放入 src/main/resources/application.yml 的 remote 段。
+# 留用环境变量时无需复制本文件。若改为直接填写凭据，请只改本机 application.yml。
+spring:
+  datasource:
+    username: "${SPRING_DATASOURCE_USERNAME:}"
+    password: "${SPRING_DATASOURCE_PASSWORD:}"
+  data:
+    redis:
+      password: "${SPRING_DATA_REDIS_PASSWORD:${REDIS_PASSWORD:}}"
+app:
+  policy-knowledge:
+    api-key: "${WEKNORA_API_KEY:}"
+    knowledge-base-id: "${WEKNORA_KNOWLEDGE_BASE_ID:}"
+  openviking:
+    api-key: "${OPENVIKING_API_KEY:}"
+  agent:
+    api-key: "${DASHSCOPE_API_KEY:}"

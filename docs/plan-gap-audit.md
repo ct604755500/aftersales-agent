@@ -6,13 +6,13 @@
 
 ## 1. 核对口径
 
-- 按后来要求保留单体和内置页面。Skill、Prompt 按 Agent 版本管理，设备数据只读。三工程整合、独立用户资源市场、设备增删改不计入此版本必须项。真实蓝昊流程允许延期联调，其客户端代码和异常恢复仍需单独核验。
+- 按后来要求保留单体和内置页面。Skill、Prompt 按 Agent 版本管理，设备数据只读。三工程整合、独立用户资源市场、设备增删改不计入此版本必须项。真实售后服务中心流程允许延期联调，其客户端代码和异常恢复仍需单独核验。
 - 业务实体可以由本地表、带类型的子申请或已验证的外部接口提供。不强制每个概念单独建表。只存编号、自由文本或一次状态变更，无法证明能查询对象关系或追踪独立生命周期。
 - 数据库、语义、对话、业务执行各自举证。测试通过只说明已断言的行为。以下结论不推断其他工程或未连接的远端有什么数据。
 
 ## 2. 图一与方案第 3 章 · 九类本体
 
-[ontology.ttl](../src/main/resources/ontology.ttl) 包含 5 个 Application、2 个 Inquiry、2 个 Change。它们是九个意图词条。Jena 在 [IntentVocabulary](../src/main/java/com/lanhao/care/ontology/mapping/IntentVocabulary.java) 启动时加载别名、申请类型、互斥关系和政策依赖。下表按语义覆盖判断，不按文件名或条目数量判断。
+[ontology.ttl](../src/main/resources/ontology.ttl) 包含 5 个 Application、2 个 Inquiry、2 个 Change。它们是九个意图词条。Jena 在 [IntentVocabulary](../src/main/java/com/aftersales/care/ontology/mapping/IntentVocabulary.java) 启动时加载别名、申请类型、互斥关系和政策依赖。下表按语义覆盖判断，不按文件名或条目数量判断。
 
 | 类别 | 实际表达 | 缺口 |
 | --- | --- | --- |
@@ -26,13 +26,13 @@
 | 规则 | 退款与换货互斥及四类政策检索标记 | 合同优先级、保修范围、退款条件、SLA 和升级条件 |
 | 能力 | 无 | Agent、Skill、Tool、Workflow 之间的适用条件、权限、版本与输入事实 |
 
-[IntentPlan](../src/main/java/com/lanhao/care/ontology/model/IntentPlan.java) 只有 intents、excluded、drafts 三个集合。[IntentAnalyzer](../src/main/java/com/lanhao/care/agent/intent/IntentAnalyzer.java) 在分句内找别名后汇总，并在整轮移除否定项。没有逐任务的对象、动作、实体引用、条件和所需事实。[AgentEngine](../src/main/java/com/lanhao/care/agent/harness/AgentEngine.java) 通过助手编号选择工具。增加 TTL 词条不会自动生成新能力。
+[IntentPlan](../src/main/java/com/aftersales/care/ontology/model/IntentPlan.java) 只有 intents、excluded、drafts 三个集合。[IntentAnalyzer](../src/main/java/com/aftersales/care/agent/intent/IntentAnalyzer.java) 在分句内找别名后汇总，并在整轮移除否定项。没有逐任务的对象、动作、实体引用、条件和所需事实。[AgentEngine](../src/main/java/com/aftersales/care/agent/harness/AgentEngine.java) 通过助手编号选择工具。增加 TTL 词条不会自动生成新能力。
 
 **可以验收的目标示例**　对“之前那台设备修了好几次还没好，我要退款，但先别取消原来的投诉”，应独立保留退款申请、重复维修原因、历史设备待解析引用、禁止撤销原投诉的约束，以及设备归属、订单、维修历史等证据需求。若解除设备歧义后原投诉仍在办理，应验证原投诉状态与版本未变。禁止动作不能只依赖模型遵守提示词。
 
 ## 3. 图二与方案 1.2 · 二十个对象
 
-可核对 [数据库迁移](../src/main/resources/db/migration)、[样例初始化](../src/main/java/com/lanhao/care/infrastructure/persistence/SampleData.java)、[权限和身份](../src/main/java/com/lanhao/care/application/identity/AccountService.java)、[状态决策](../src/main/java/com/lanhao/care/domain/complaint/ClaimTransition.java) 及 [材料预审](../src/main/java/com/lanhao/care/application/aftersales/EvidenceService.java)。
+可核对 [数据库迁移](../src/main/resources/db/migration)、[样例初始化](../src/main/java/com/aftersales/care/infrastructure/persistence/SampleData.java)、[权限和身份](../src/main/java/com/aftersales/care/application/identity/AccountService.java)、[状态决策](../src/main/java/com/aftersales/care/domain/complaint/ClaimTransition.java) 及 [材料预审](../src/main/java/com/aftersales/care/application/aftersales/EvidenceService.java)。
 
 | 图中对象 | 当前承载方式 | 当前无法证明或办理的部分 |
 | --- | --- | --- |
@@ -93,14 +93,14 @@
 | WF09 | 结案待审、主管触发脱敏时间线归档 | 案例提取、知识发布与撤回闭环，真实索引待验 |
 | WF10 | 上海时间每日生成统计报告 | 周报、风险发现、原因分析和指标依据 |
 
-外部审批由 [LhApprovalGateway](../src/main/java/com/lanhao/care/infrastructure/lhplatform/LhApprovalGateway.java) 按业务键查询、必要时幂等创建并轮询。[WorkflowUpdates](../src/main/java/com/lanhao/care/workflow/node/WorkflowUpdates.java) 及 [JobRecovery](../src/main/java/com/lanhao/care/workflow/recovery/JobRecovery.java) 处理租约、结果写入和失败恢复。缺少真实模板确认、回调、多级审批和财务结果查询。对端暂缓联调符合用户要求，不能把客户端契约测试记为对端验收成功。
+外部审批由 [HttpApprovalGateway](../src/main/java/com/aftersales/care/infrastructure/approval/HttpApprovalGateway.java) 按业务键查询、必要时幂等创建并轮询。[WorkflowUpdates](../src/main/java/com/aftersales/care/workflow/node/WorkflowUpdates.java) 及 [JobRecovery](../src/main/java/com/aftersales/care/workflow/recovery/JobRecovery.java) 处理租约、结果写入和失败恢复。缺少真实模板确认、回调、多级审批和财务结果查询。对端暂缓联调符合用户要求，不能把客户端契约测试记为对端验收成功。
 
 ## 6. 第 5 至 13 章 · 平台、成本与阶段
 
 | 章节 | 当前结论 |
 | --- | --- |
 | 5–6 架构 | 按后续决定采用包级分层、单 JVM 和内置前端。未合并三个项目，未复用若依统一身份和发布中心。 |
-| 7 通用性 | **未通过企业知识问答助手验收**。[AgentDefinition](../src/main/java/com/lanhao/care/application/catalog/AgentDefinition.java) 仅接收 code、title、prompt、skill。能发布并选模型，不能在页面按助手绑定知识库、工具权限、记忆、工作流并调试后审核。 |
+| 7 通用性 | **未通过企业知识问答助手验收**。[AgentDefinition](../src/main/java/com/aftersales/care/application/catalog/AgentDefinition.java) 仅接收 code、title、prompt、skill。能发布并选模型，不能在页面按助手绑定知识库、工具权限、记忆、工作流并调试后审核。 |
 | 8 模型和凭据 | 系统模型、个人模型与凭据选择、主机和所有者校验、加密、停用及运行隔离已具备。页面同模块分别配置。缺逐模型授权、有效期、固定模型、按助手配置的出站策略。SSE 为阶段和结果。 |
 | 9 用量与成本 | 按请求记录用量、缓存、推理量及估价，并有个人配置软额度。缺生效价格版本、组织承担方、调用类型、结算对账、多币种、预算告警和完整成本中心。 |
 | 10 发布 | 按后来决定将资源绑定 Agent，未做用户独立发布市场。自定义版本可追加。缺多技能组合、声明式能力绑定、调试评测审核链及统一版本快照。 |

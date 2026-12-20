@@ -7,14 +7,14 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 # 若未提供私有文件，Spring 仍可使用 application.yml 和环境变量。
-$privateFile = Test-Path -LiteralPath config/legacy-local.yml
+$privateFile = Test-Path -LiteralPath config/aftersales-agent-local/remote/application.yml
 $jar = 'target/aftersales-agent-0.1.0-SNAPSHOT.jar'
 if (!(Test-Path -LiteralPath $jar)) { $jar='data/aftersales-agent.jar' }
 if (!(Test-Path -LiteralPath $jar)) { throw 'Missing jar. Run tools/verify.ps1 first.' }
 # 启动时只替换服务器地址，沿用原来的账号、密码、数据库名、端口和路径。网页请求不能改这个地址。
 $opts = @('-jar',$jar,'--spring.profiles.active=remote')
 if ($VmHost) {
- $opts += "--spring.datasource.url=jdbc:postgresql://${VmHost}:5432/complaint_assistant"
+ $opts += "--spring.datasource.url=jdbc:postgresql://${VmHost}:5432/after_sales"
  $opts += "--spring.data.redis.host=$VmHost"
  $opts += "--app.openviking.base-url=http://${VmHost}:1933"
  $opts += "--app.policy-knowledge.base-url=http://${VmHost}:18080/api/v1"
@@ -23,7 +23,7 @@ if ($EnableMemory) { $opts += '--app.openviking.enabled=true' }
 if ($CheckOnly) {
  Write-Output 'Offline argument check only. No network request or credential validation.'
  if ($env:CARE_PRIVATE_CONFIG) { Write-Output 'Using a custom configuration location.' }
- elseif ($privateFile) { Write-Output 'Found config/legacy-local.yml.' }
+ elseif ($privateFile) { Write-Output 'Found config/aftersales-agent-local/remote/application.yml.' }
  else { Write-Output 'No private file. Provide credentials through environment variables.' }
  Write-Output $opts
  exit 0

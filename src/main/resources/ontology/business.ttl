@@ -126,6 +126,8 @@ c:Processing a rdfs:Class ; c:domain c:State ; rdfs:label "处理中"@zh ;
     c:column "claim.state" ; c:match "claim.state=处理中" .
 c:Reviewing a rdfs:Class ; c:domain c:State ; rdfs:label "审批中"@zh ;
     c:column "claim.state" .
+c:AwaitingExecution a rdfs:Class ; c:domain c:State ; rdfs:label "待执行"@zh ;
+    c:column "claim.state" ; c:match "claim.state=待执行" .
 c:AwaitingPayment a rdfs:Class ; c:domain c:State ; rdfs:label "待付款核对"@zh ;
     c:column "claim.state" ; c:match "claim.state=待付款核对" .
 c:AwaitingConfirmation a rdfs:Class ; c:domain c:State ; rdfs:label "待确认"@zh ;
@@ -179,6 +181,7 @@ c:FeeReview rdfs:subClassOf c:Application .
 c:Pending rdfs:subClassOf c:ClaimState .
 c:Processing rdfs:subClassOf c:ClaimState .
 c:Reviewing rdfs:subClassOf c:ClaimState .
+c:AwaitingExecution rdfs:subClassOf c:ClaimState .
 c:AwaitingPayment rdfs:subClassOf c:ClaimState .
 c:AwaitingConfirmation rdfs:subClassOf c:ClaimState .
 c:Completed rdfs:subClassOf c:ClaimState .
@@ -300,6 +303,7 @@ c:DISPATCH a c:RequiredFact ; rdfs:label "派工情况"@zh ; c:source c:WorkOrde
 c:Pending c:label "待受理" ; c:allows "REMIND","CANCEL","AMEND","ESCALATE","SUPPLEMENT" .
 c:Processing c:label "处理中" ; c:allows "REMIND","CANCEL","AMEND","ESCALATE","SUPPLEMENT" .
 c:Reviewing c:label "待审批","外部审批中" ; c:allows "REMIND","SUPPLEMENT" .
+c:AwaitingExecution c:label "待执行" ; c:allows "REMIND","SUPPLEMENT" .
 c:AwaitingPayment c:label "待付款核对" ; c:allows "REMIND","SUPPLEMENT" .
 c:AwaitingConfirmation c:label "待确认" ; c:allows "REOPEN","SUPPLEMENT" .
 c:Completed c:label "已完成" ; c:allows "REOPEN" .
